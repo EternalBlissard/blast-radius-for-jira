@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { toElements } from './layout.js';
-import { MAP_STYLE, NOT_MAPPED, mapElements, mapMessage, nodeAction } from './map.js';
+import { MAP_STYLE, NOT_MAPPED, hasRoom, mapElements, mapMessage, nodeAction } from './map.js';
 
 const snapshot = (items) => ({
   version: 1,
@@ -140,4 +140,11 @@ test('views other than a snapshot show their sentence and no map', () => {
   const raw = mapMessage({ state: 'failed', errorText: 'secret raw text 500' });
   assert.ok(!raw.includes('secret'), 'raw error text is never shown');
   assert.equal(typeof mapMessage(undefined), 'string');
+});
+
+test('hasRoom is true only when both sides are above zero', () => {
+  assert.equal(hasRoom({ width: 300, height: 360 }), true);
+  assert.equal(hasRoom({ width: 0, height: 360 }), false);
+  assert.equal(hasRoom({ width: 300, height: 0 }), false);
+  assert.equal(hasRoom(null), false);
 });

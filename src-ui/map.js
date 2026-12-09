@@ -186,3 +186,6 @@ export const mapMessage = (view) => {
       return failureMessage().text;
   }
 };
+
+/** True when a container box has room to draw in; a collapsed panel reports zero in either side. */
+export const hasRoom = (box) => !!box && box.width > 0 && box.height > 0;
