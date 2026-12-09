@@ -1,0 +1,169 @@
+import { classifyRun } from '../core/classify.js';
+import { classifyItem, latestByEnvironment } from '../core/impact.js';
+import { GRAPH_SOURCES } from '../core/sources.js';
+import { readLinked, readRemoteLinks, readRoot, toClassifierInput } from '../jira/read.js';
+import { saveSnapshot } from '../store/snapshots.js';
+import { callerOf, graphMode, readDefaultSettings } from './views.js';
+
+// Write-side call of the panel: one run for one work item and one user.
+// Nothing here imports the Forge client; `request` (Jira REST as the calling user) and `kv`
+// (app storage) are passed in.
+//
+// Write filter: who is calling, which work item is open and whether graph sources are on come
+// from the resolver context and the settings. The browser supplies the graph answers only, and
+// those are cleaned to a known shape before anything reads them.
+
+const ERROR_TEXT_MAX = 300;
+const ANSWER_STATUSES = ['data', 'empty', 'error', 'limit'];
+const NO_ANSWER = 'No graph answer received';
+
+const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const isText = (value) => typeof value === 'string' && value.length > 0;
+const isHttps = (value) => typeof value === 'string' && value.startsWith('https://');
+
+const noAnswer = () => ({ status: 'error', items: [], overCap: false, errorText: NO_ANSWER });
+
+const cleanAnswer = (answer) => {
+  if (!isObject(answer) || !ANSWER_STATUSES.includes(answer.status) || !Array.isArray(answer.items)) return noAnswer();
+  const failed = answer.status === 'error' || answer.status === 'limit';
+  // Null edges are real (the graph returns them); a node with no id cannot become an Item.
+  const items = failed ? [] : answer.items.filter((node) => isObject(node) && isText(node.id));
+  const out = {
+    // Whether there is data is decided by the nodes that survived, not by the claimed status.
+    status: failed ? answer.status : items.length > 0 ? 'data' : 'empty',
+    items,
+    overCap: answer.overCap === true,
+  };
+  if (typeof answer.errorText === 'string') out.errorText = answer.errorText.slice(0, ERROR_TEXT_MAX);
+  return out;
+};
+
+/**
+ * Bring the graph answers sent by the browser to the shape classifyRun expects.
+ * A source with a missing or malformed answer becomes an error, so it reads as Not checked.
+ * Canary results in the payload are discarded: until the server can check a canary itself, an
+ * empty answer never counts as proven.
+ * @param {unknown} graph  payload value, untrusted
+ * @returns {Record<string, {answer: object, canary?: {status: 'none'}}>}
+ */
+export const cleanGraph = (graph) => {
+  const sent = isObject(graph) ? graph : {};
+  const out = {};
+  for (const { id } of GRAPH_SOURCES) {
+    const answer = cleanAnswer(isObject(sent[id]) ? sent[id].answer : undefined);
+    out[id] = answer.status === 'empty' ? { answer, canary: { status: 'none' } } : { answer };
+  }
+  return out;
+};
+
+const KIND = { S3: 'pullRequest', S4: 'deployment', S5: 'goal' };
+// Item field -> node field, per source.
+const NODE_FIELDS = {
+  S3: { title: 'title', status: 'status', key: 'displayId' },
+  S4: { title: 'displayName', status: 'state' },
+  S5: { title: 'name', key: 'key' },
+};
+
+const environmentOf = (node) => {
+  if (!isObject(node.environment)) return undefined;
+  const out = {};
+  for (const field of ['id', 'type']) {
+    if (typeof node.environment[field] === 'string') out[field] = node.environment[field];
+  }
+  return out;
+};
+
+/**
+ * One graph node as an Item. Only string fields are copied, and a link only when it is https.
+ * @param {'S3'|'S4'|'S5'} sourceId
+ * @param {object} node
+ * @returns {object|null} null when the node has no string id
+ */
+export const toItem = (sourceId, node) => {
+  const fields = NODE_FIELDS[sourceId];
+  if (!fields || !isObject(node) || !isText(node.id)) return null;
+  const item = { kind: KIND[sourceId], source: sourceId, id: node.id };
+  for (const [to, from] of Object.entries(fields)) {
+    if (typeof node[from] === 'string') item[to] = node[from];
+  }
+  if (isHttps(node.url)) item.url = node.url;
+  if (sourceId === 'S4') {
+    const environment = environmentOf(node);
+    if (environment) item.environment = environment;
+  }
+  return item;
+};
+
+const withBrowseUrl = (item, siteUrl) =>
+  item.kind === 'workItem' && isHttps(siteUrl) && isText(item.key)
+    ? { ...item, url: `${siteUrl}/browse/${encodeURIComponent(item.key)}` }
+    : item;
+
+/**
+ * Collect, classify and store the map of the open work item for the calling user.
+ * @param {object} run
+ * @param {object} run.context  resolver context: the only source of the account and the work item
+ * @param {unknown} run.graph  graph answers collected in the browser, untrusted
+ * @param {(path: string) => Promise<{status: number, json: object}>} run.request  Jira REST as the user
+ * @param {{get: Function, set: Function}} run.kv
+ * @param {string} run.now  ISO time of the run
+ * @returns {Promise<{state: 'refused'} | {state: 'failed', errorText: string}
+ *   | {state: 'snapshot', snapshot: object, rootChanged: false}>}  the view readView gives right after
+ */
+export const mapImpact = async ({
+  context,
+  graph,
+  request,
+  kv,
+  now,
+  readSettings = readDefaultSettings,
+  graphAvailable = true,
+}) => {
+  const { accountId, issueKey } = callerOf(context);
+  if (!accountId || !issueKey) return { state: 'failed', errorText: 'No signed-in user or no work item in context' };
+
+  // The browse check on the root item comes first: a refused user reads and stores nothing.
+  const root = await readRoot(request, issueKey);
+  if (root.status === 'refused') return { state: 'refused' };
+  if (root.status !== 'ok') return { state: 'failed', errorText: root.errorText };
+
+  const [linked, remote] = await Promise.all([
+    readLinked(request, root.issue.links),
+    readRemoteLinks(request, issueKey),
+  ]);
+  const { links, remoteLinks } = toClassifierInput({ root, linked, remote });
+
+  const mode = graphMode(await readSettings(), graphAvailable);
+  const cleaned = mode === 'on' ? cleanGraph(graph) : {};
+  const coverage = classifyRun({ graphMode: mode, links, remoteLinks, graph: cleaned });
+
+  const graphItems = [];
+  let deploymentNodes = [];
+  if (mode === 'on') {
+    for (const { id } of GRAPH_SOURCES) {
+      const { answer } = cleaned[id];
+      if (answer.status !== 'data') continue;
+      if (id === 'S4') deploymentNodes = answer.items;
+      graphItems.push(...answer.items.map((node) => toItem(id, node)).filter(Boolean));
+    }
+  }
+
+  const siteUrl = context && context.siteUrl;
+  const classContext = { latestByEnvironment: latestByEnvironment(deploymentNodes) };
+  const items = [...linked.items.map((item) => withBrowseUrl(item, siteUrl)), ...remote.items, ...graphItems].map(
+    (item) => ({ ...item, class: classifyItem(item, classContext) }),
+  );
+
+  const result = await saveSnapshot(kv, {
+    version: 1,
+    issueId: root.issue.id,
+    issueKey: root.issue.key,
+    accountId,
+    collectedAt: now,
+    rootUpdatedAt: root.issue.updated,
+    coverage,
+    items,
+  });
+  if (!result.ok) return { state: 'failed', errorText: `The map could not be stored (${result.reason})` };
+  return { state: 'snapshot', snapshot: result.snapshot, rootChanged: false };
+};

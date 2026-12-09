@@ -2,6 +2,7 @@ import Resolver from '@forge/resolver';
 import api, { assumeTrustedRoute, route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { prepare, readView } from '../service/views.js';
+import { mapImpact } from '../service/mapImpact.js';
 import { createDemoData } from './demo.js';
 
 // PROBE CODE. Throwaway: answers the day-1 questions in PROBES.md.
@@ -195,6 +196,8 @@ const jiraAsUser = async (path) => {
 // must come from the platform, never from what the browser sends.
 resolver.define('prepare', ({ context }) => prepare({ context }));
 resolver.define('readView', ({ context }) => readView({ context, request: jiraAsUser, kv: kvs, now: new Date().toISOString() }));
+// Only `payload.graph` is passed on, and it is cleaned inside mapImpact before use.
+resolver.define('mapImpact', ({ context, payload }) => mapImpact({ context, graph: payload && payload.graph, request: jiraAsUser, kv: kvs, now: new Date().toISOString() }));
 
 // Jira REST as the calling user with a method and a JSON body, for the demo data writes.
 // Needs scope write:jira-work, which the manifest does not declare yet (task 1.12).
