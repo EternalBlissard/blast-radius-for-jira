@@ -1,0 +1,84 @@
+modules:
+  jira:issuePanel:
+    - key: blast-radius-probe-panel
+      resource: panel
+      resolver:
+        function: resolver
+      render: native
+      title: Blast Radius probes
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+    - key: blast-radius-map-probe
+      resource: map
+      resolver:
+        function: resolver
+      title: Blast Radius map probe
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+  jira:workflowValidator:
+    - key: blast-radius-probe-validator
+      name: Blast Radius probe validator
+      description: Probe. Reads Forge storage and always allows the transition.
+      function: probe-validator
+      projectTypes:
+        - team-managed
+        - company-managed
+  rovo:agent:
+    - key: blast-radius-probe-agent
+      name: Blast Radius Probe
+      description: Probe agent for the Blast Radius hackathon app.
+      prompt: |
+        You are a test harness with exactly one job. For every user message, whatever
+        it says, immediately call the run-blast-radius-probe action. Pass the user's
+        message as the note input. Never ask a clarifying question. There is only one
+        probe, so there is nothing to choose. After the action returns, show its
+        result fields exactly as returned.
+      conversationStarters:
+        - Run the probe
+      actions:
+        - run-blast-radius-probe
+  action:
+    - key: run-blast-radius-probe
+      name: Run Blast Radius probe
+      function: probe-action
+      actionVerb: GET
+      description: Runs the Blast Radius platform probe and returns what it observed.
+      inputs:
+        note:
+          title: Note
+          type: string
+          required: false
+          description: Any short text. Optional.
+  jira:adminPage:
+    - key: blast-radius-hello-world-admin-page
+      resource: main
+      resolver:
+        function: resolver
+      render: native
+      title: blast-radius
+  function:
+    - key: resolver
+      handler: index.handler
+    - key: probe-action
+      handler: index.probeAction
+    - key: probe-validator
+      handler: index.probeValidator
+resources:
+  - key: main
+    path: src/frontend/index.jsx
+  - key: panel
+    path: src/frontend/panel.jsx
+  - key: map
+    path: static/cy
+permissions:
+  scopes:
+    - read:jira-work
+    - storage:app
+    - read:graph:issue:jira
+    - read:graph:pull-request:external
+    - read:graph:deployment:external
+    - read:graph:goal:atlassian
+app:
+  runtime:
+    name: nodejs24.x
+    memoryMB: 256
+    architecture: arm64
+  id: ari:cloud:ecosystem::app/9b0c455b-4abc-41ff-bec9-67e1ff641db0

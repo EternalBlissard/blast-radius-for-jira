@@ -1,0 +1,138 @@
+{
+ "capturedAt": "2026-12-04T12:09:45.386Z",
+ "probe": "P1a resolver graph",
+ "value": {
+  "accountId": "ACCOUNT_ID",
+  "cloudId": "CLOUD_ID",
+  "issueKey": "PAY-3",
+  "ari": "ari:cloud:jira:CLOUD_ID:issue/66402",
+  "echo": {
+   "ok": true,
+   "status": 200,
+   "ms": 113,
+   "body": {
+    "data": {
+     "echo": "echo"
+    },
+    "extensions": {
+     "request_id": "5bf58622-b351-440c-a973-2e92172abdf0",
+     "tId": "758002f8a40442fb8ca212c74b52c4c2"
+    }
+   }
+  },
+  "pullRequests": {
+   "ok": true,
+   "status": 200,
+   "ms": 120,
+   "body": {
+    "errors": [
+     {
+      "message": "User is not permitted to query this organization",
+      "locations": [],
+      "extensions": {
+       "errorSource": "UNDERLYING_SERVICE",
+       "classification": "ValidationError",
+       "statusCode": 400
+      }
+     },
+     {
+      "message": "The field at path '/graphStore/cypherQueryV2' was declared as a non null type, but the code involved in retrieving data has wrongly returned a null value.  The graphql specification requires that the parent field be set to null, or if that is non nullable that it bubble up null to its parent and so on. The non-nullable type is 'GraphStoreCypherQueryV2Connection' within parent type 'GraphStore'",
+      "locations": [],
+      "path": [
+       "graphStore",
+       "cypherQueryV2"
+      ],
+      "extensions": {
+       "errorSource": "UNDERLYING_SERVICE",
+       "classification": "NullValueInNonNullableField",
+       "statusCode": 500
+      }
+     }
+    ],
+    "data": {
+     "jiraWorkItemLinkedExternalPullRequests": null
+    },
+    "extensions": {
+     "request_id": "7cca1d03-dfd8-4b53-b4da-d24f26625700",
+     "tId": "758002f8a40442fb8ca212c74b52c4c2"
+    }
+   }
+  },
+  "deployments": {
+   "ok": true,
+   "status": 200,
+   "ms": 87,
+   "body": {
+    "errors": [
+     {
+      "message": "User is not permitted to query this organization",
+      "locations": [],
+      "extensions": {
+       "errorSource": "UNDERLYING_SERVICE",
+       "classification": "ValidationError",
+       "statusCode": 400
+      }
+     },
+     {
+      "message": "The field at path '/graphStore/cypherQueryV2' was declared as a non null type, but the code involved in retrieving data has wrongly returned a null value.  The graphql specification requires that the parent field be set to null, or if that is non nullable that it bubble up null to its parent and so on. The non-nullable type is 'GraphStoreCypherQueryV2Connection' within parent type 'GraphStore'",
+      "locations": [],
+      "path": [
+       "graphStore",
+       "cypherQueryV2"
+      ],
+      "extensions": {
+       "errorSource": "UNDERLYING_SERVICE",
+       "classification": "NullValueInNonNullableField",
+       "statusCode": 500
+      }
+     }
+    ],
+    "data": {
+     "jiraWorkItemLinkedExternalDeployments": null
+    },
+    "extensions": {
+     "request_id": "8ac20440-236e-41ee-af9e-683c0e3ac9d8",
+     "tId": "758002f8a40442fb8ca212c74b52c4c2"
+    }
+   }
+  },
+  "goals": {
+   "ok": true,
+   "status": 200,
+   "ms": 92,
+   "body": {
+    "errors": [
+     {
+      "message": "User is not permitted to query this organization",
+      "locations": [],
+      "extensions": {
+       "errorSource": "UNDERLYING_SERVICE",
+       "classification": "ValidationError",
+       "statusCode": 400
+      }
+     },
+     {
+      "message": "The field at path '/graphStore/cypherQueryV2' was declared as a non null type, but the code involved in retrieving data has wrongly returned a null value.  The graphql specification requires that the parent field be set to null, or if that is non nullable that it bubble up null to its parent and so on. The non-nullable type is 'GraphStoreCypherQueryV2Connection' within parent type 'GraphStore'",
+      "locations": [],
+      "path": [
+       "graphStore",
+       "cypherQueryV2"
+      ],
+      "extensions": {
+       "errorSource": "UNDERLYING_SERVICE",
+       "classification": "NullValueInNonNullableField",
+       "statusCode": 500
+      }
+     }
+    ],
+    "data": {
+     "jiraWorkItemGoals": null
+    },
+    "extensions": {
+     "request_id": "a535ff31-b0ee-45b7-bba7-69d4c289a561",
+     "tId": "758002f8a40442fb8ca212c74b52c4c2"
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,38 @@
+{
+ "capturedAt": "2026-12-04T11:31:54.927Z",
+ "probe": "P7 links",
+ "value": {
+  "rootStatus": 200,
+  "linkCount": 2,
+  "linked": [
+   {
+    "key": "PAY-1",
+    "direction": "inward",
+    "type": {
+     "id": "10003",
+     "name": "Relates",
+     "inward": "relates to",
+     "outward": "relates to",
+     "self": "https://api.atlassian.com/ex/jira/CLOUD_ID/rest/api/3/issueLinkType/10003"
+    },
+    "summaryInLinkList": "Ledger export",
+    "readStatus": 200
+   },
+   {
+    "key": "PAY-2",
+    "direction": "inward",
+    "type": {
+     "id": "10003",
+     "name": "Relates",
+     "inward": "relates to",
+     "outward": "relates to",
+     "self": "https://api.atlassian.com/ex/jira/CLOUD_ID/rest/api/3/issueLinkType/10003"
+    },
+    "summaryInLinkList": "Chargeback alert",
+    "readStatus": 200
+   }
+  ],
+  "remoteLinkStatus": 200,
+  "remoteLinks": []
+ }
+}

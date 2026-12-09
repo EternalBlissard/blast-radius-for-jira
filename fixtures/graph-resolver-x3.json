@@ -1,0 +1,139 @@
+{
+ "capturedAt": "2026-12-04T12:09:40.730Z",
+ "probe": "Repeat resolver x3",
+ "value": {
+  "pullRequests": [
+   {
+    "status": 200,
+    "ms": 653,
+    "errors": [
+     "User is not permitted to query this organization",
+     "The field at path '/graphStore/cypherQueryV2' was declared as a non null type, b"
+    ],
+    "edges": null
+   },
+   {
+    "status": 200,
+    "ms": 118,
+    "errors": null,
+    "edges": 0
+   },
+   {
+    "status": 200,
+    "ms": 260,
+    "errors": [
+     "User is not permitted to query this organization",
+     "The field at path '/graphStore/cypherQueryV2' was declared as a non null type, b"
+    ],
+    "edges": null
+   }
+  ],
+  "deployments": [
+   {
+    "status": 200,
+    "ms": 139,
+    "errors": [
+     "User is not permitted to query this organization",
+     "The field at path '/graphStore/cypherQueryV2' was declared as a non null type, b"
+    ],
+    "edges": null
+   },
+   {
+    "status": 200,
+    "ms": 221,
+    "errors": [
+     "User is not permitted to query this organization",
+     "The field at path '/graphStore/cypherQueryV2' was declared as a non null type, b"
+    ],
+    "edges": null
+   },
+   {
+    "status": 200,
+    "ms": 100,
+    "errors": null,
+    "edges": 0
+   }
+  ],
+  "goals": [
+   {
+    "status": 200,
+    "ms": 141,
+    "errors": [
+     "User is not permitted to query this organization",
+     "The field at path '/graphStore/cypherQueryV2' was declared as a non null type, b"
+    ],
+    "edges": null
+   },
+   {
+    "status": 200,
+    "ms": 79,
+    "errors": null,
+    "edges": 0
+   },
+   {
+    "status": 200,
+    "ms": 222,
+    "errors": [
+     "User is not permitted to query this organization",
+     "The field at path '/graphStore/cypherQueryV2' was declared as a non null type, b"
+    ],
+    "edges": null
+   }
+  ],
+  "designs": [
+   {
+    "status": 200,
+    "ms": 77,
+    "errors": [
+     "User is not permitted to query this organization",
+     "The field at path '/graphStore/cypherQueryV2' was declared as a non null type, b"
+    ],
+    "edges": null
+   },
+   {
+    "status": 200,
+    "ms": 67,
+    "errors": null,
+    "edges": 0
+   },
+   {
+    "status": 200,
+    "ms": 85,
+    "errors": [
+     "User is not permitted to query this organization",
+     "The field at path '/graphStore/cypherQueryV2' was declared as a non null type, b"
+    ],
+    "edges": null
+   }
+  ],
+  "devArtifacts": [
+   {
+    "status": 200,
+    "ms": 78,
+    "errors": [
+     "User is not permitted to query this organization",
+     "The field at path '/graphStore/cypherQueryV2' was declared as a non null type, b"
+    ],
+    "edges": null
+   },
+   {
+    "status": 200,
+    "ms": 72,
+    "errors": [
+     "User is not permitted to query this organization",
+     "The field at path '/graphStore/cypherQueryV2' was declared as a non null type, b"
+    ],
+    "edges": null
+   },
+   {
+    "status": 200,
+    "ms": 89,
+    "errors": [
+     "User is not permitted to query this organization",
+     "The field at path '/graphStore/cypherQueryV2' was declared as a non null type, b"
+    ],
+    "edges": null
+   }
+  ]
+ }
+}

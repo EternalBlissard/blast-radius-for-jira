@@ -1,0 +1,113 @@
+{
+ "capturedAt": "2026-12-05T05:13:18.835Z",
+ "probe": "P2 rovo action",
+ "value": {
+  "payloadKeys": [
+   "note",
+   "context",
+   "orgId"
+  ],
+  "payload": {
+   "note": "run the probe",
+   "context": {
+    "jira": {
+     "url": "https://SITE.atlassian.net/browse/PAY-3",
+     "resourceType": "issue",
+     "issueKey": "PAY-3",
+     "issueId": "66402",
+     "issueType": "Task",
+     "issueTypeId": "10209",
+     "projectName": "Payments",
+     "projectKey": "PAY",
+     "projectId": "10202"
+    },
+    "agentId": "AGENT_ID",
+    "accountId": "ACCOUNT_ID",
+    "cloudId": "CLOUD_ID",
+    "moduleKey": "run-blast-radius-probe",
+    "userAccess": {
+     "enabled": false,
+     "hasAccess": true
+    }
+   },
+   "orgId": "ORG_ID"
+  },
+  "contextArg": {
+   "principal": {
+    "accountId": "ACCOUNT_ID"
+   },
+   "installContext": "ari:cloud:jira::site/CLOUD_ID",
+   "installation": {
+    "ari": {
+     "installationId": "INSTALLATION_ID"
+    },
+    "contexts": [
+     {
+      "cloudId": "CLOUD_ID",
+      "workspaceId": "WORKSPACE_ID",
+      "resourceOwner": "jira"
+     }
+    ]
+   }
+  },
+  "echo": {
+   "ok": true,
+   "value": {
+    "status": 200,
+    "errors": null,
+    "data": {
+     "echo": "echo"
+    }
+   }
+  },
+  "goals": [
+   {
+    "ok": true,
+    "value": {
+     "status": 200,
+     "errors": null,
+     "data": {
+      "jiraWorkItemGoals": {
+       "edges": []
+      }
+     }
+    }
+   },
+   {
+    "ok": true,
+    "value": {
+     "status": 200,
+     "errors": null,
+     "data": {
+      "jiraWorkItemGoals": {
+       "edges": []
+      }
+     }
+    }
+   },
+   {
+    "ok": true,
+    "value": {
+     "status": 200,
+     "errors": null,
+     "data": {
+      "jiraWorkItemGoals": {
+       "edges": []
+      }
+     }
+    }
+   }
+  ],
+  "derived": {
+   "cloudId": "CLOUD_ID",
+   "issueId": "66402"
+  },
+  "storageRead": {
+   "ok": true,
+   "value": {
+    "by": "ACCOUNT_ID",
+    "writtenAt": "2026-12-05T05:01:14.740Z"
+   }
+  }
+ }
+}

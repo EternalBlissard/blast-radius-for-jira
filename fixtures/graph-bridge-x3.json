@@ -1,0 +1,84 @@
+{
+ "capturedAt": "2026-12-04T12:11:24.623Z",
+ "probe": "P1b bridge graph",
+ "value": {
+  "ari": "ari:cloud:jira:CLOUD_ID:issue/66402",
+  "echo": {
+   "data": {
+    "echo": "echo"
+   }
+  },
+  "fields": {
+   "jiraWorkItemLinkedExternalPullRequests": [
+    {
+     "errors": null,
+     "edges": 0
+    },
+    {
+     "errors": null,
+     "edges": 0
+    },
+    {
+     "errors": null,
+     "edges": 0
+    }
+   ],
+   "jiraWorkItemLinkedExternalDeployments": [
+    {
+     "errors": null,
+     "edges": 0
+    },
+    {
+     "errors": null,
+     "edges": 0
+    },
+    {
+     "errors": null,
+     "edges": 0
+    }
+   ],
+   "jiraWorkItemGoals": [
+    {
+     "errors": null,
+     "edges": 0
+    },
+    {
+     "errors": null,
+     "edges": 0
+    },
+    {
+     "errors": null,
+     "edges": 0
+    }
+   ],
+   "jiraWorkItemLinkedExternalDesigns": [
+    {
+     "errors": null,
+     "edges": 0
+    },
+    {
+     "errors": null,
+     "edges": 0
+    },
+    {
+     "errors": null,
+     "edges": 0
+    }
+   ],
+   "jiraWorkItemDevelopmentArtifacts": [
+    {
+     "errors": null,
+     "edges": 0
+    },
+    {
+     "errors": null,
+     "edges": 0
+    },
+    {
+     "errors": null,
+     "edges": 0
+    }
+   ]
+  }
+ }
+}

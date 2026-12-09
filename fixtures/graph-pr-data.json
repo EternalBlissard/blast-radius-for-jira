@@ -1,0 +1,59 @@
+{
+ "capturedAt": "2026-12-05T05:37:15.074Z",
+ "probe": "P4 data",
+ "value": {
+  "ari": "ari:cloud:jira:CLOUD_ID:issue/66402",
+  "pullRequests": {
+   "data": {
+    "jiraWorkItemLinkedExternalPullRequests": {
+     "edges": [
+      {
+       "node": {
+        "__typename": "ExternalPullRequest",
+        "id": "ari:cloud:graph::pull-request/activation/ACTIVATION_ID/PULL_REQUEST_ID",
+        "title": "Update welcome message to Namaskara2.0",
+        "status": "OPEN",
+        "url": "https://github.com/Blasty-org/payments-demo/pull/1",
+        "displayId": "#1",
+        "lastUpdatedAt": "2026-12-05T05:31:12.000Z"
+       }
+      }
+     ],
+     "pageInfo": {
+      "hasNextPage": false,
+      "endCursor": null
+     }
+    }
+   }
+  },
+  "deployments": {
+   "data": {
+    "jiraWorkItemLinkedExternalDeployments": {
+     "edges": []
+    }
+   }
+  },
+  "devArtifacts": {
+   "data": {
+    "jiraWorkItemDevelopmentArtifacts": {
+     "edges": [
+      {
+       "node": {
+        "__typename": "ExternalPullRequest",
+        "id": "ari:cloud:graph::pull-request/activation/ACTIVATION_ID/PULL_REQUEST_ID",
+        "title": "Update welcome message to Namaskara2.0",
+        "status": "OPEN",
+        "url": "https://github.com/Blasty-org/payments-demo/pull/1"
+       }
+      },
+      {
+       "node": {
+        "__typename": "ExternalBranch"
+       }
+      }
+     ]
+    }
+   }
+  }
+ }
+}
