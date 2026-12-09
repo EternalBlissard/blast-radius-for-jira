@@ -44,6 +44,10 @@ test('R6 label for empty answer with canary proof', () => {
     sourceLabel('S3', { state: STATE.SEEN, reason: 'emptyCanaryProof' }, { canaryKey: 'CAN-1' }),
     'Nothing found. Source reachable (canary CAN-1 answered) · only what your access can open',
   );
+  assert.equal(
+    sourceLabel('S3', { state: STATE.SEEN, reason: 'emptyCanaryProof' }),
+    'Nothing found. Source reachable (canary answered) · only what your access can open',
+  );
 });
 
 test('labels per state', () => {

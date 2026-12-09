@@ -4,6 +4,7 @@ import { kvs } from '@forge/kvs';
 import { callerOf, prepare, readView } from '../service/views.js';
 import { mapImpactLine, prepareLine, readViewLine } from '../service/logLines.js';
 import { mapImpact } from '../service/mapImpact.js';
+import { readSettings } from '../store/settings.js';
 import { createDemoData } from './demo.js';
 
 const resolver = new Resolver();
@@ -52,7 +53,12 @@ const logged = (buildLine, context, result) => {
   return result;
 };
 
-resolver.define('prepare', async ({ context }) => logged(prepareLine, context, await prepare({ context })));
+// Coverage Doctor settings from app storage; the defaults apply until an admin stores any.
+const storedSettings = () => readSettings(kvs);
+
+resolver.define('prepare', async ({ context }) =>
+  logged(prepareLine, context, await prepare({ context, request: jiraAsUser, readSettings: storedSettings })),
+);
 resolver.define('readView', async ({ context }) =>
   logged(readViewLine, context, await readView({ context, request: jiraAsUser, kv: kvs, now: new Date().toISOString() })),
 );
@@ -61,7 +67,14 @@ resolver.define('mapImpact', async ({ context, payload }) =>
   logged(
     mapImpactLine,
     context,
-    await mapImpact({ context, graph: payload && payload.graph, request: jiraAsUser, kv: kvs, now: new Date().toISOString() }),
+    await mapImpact({
+      context,
+      graph: payload && payload.graph,
+      request: jiraAsUser,
+      kv: kvs,
+      now: new Date().toISOString(),
+      readSettings: storedSettings,
+    }),
   ),
 );
 

@@ -172,6 +172,37 @@ test('mapImpact: a payload claiming canary proof on an empty answer stays Unknow
   assert.deepEqual(view.snapshot.coverage.S4, { state: 'Unknown', reason: 'noCanary' });
 });
 
+test('mapImpact: canary results count only for a canary the caller can browse (invented payload)', async () => {
+  const empty = { status: 'empty', items: [], overCap: false };
+  const settings = {
+    graph: 'on',
+    canaries: { S3: { issueId: '10003', issueKey: 'CAN-1' }, S4: { issueId: '10009', issueKey: 'SEC-9' } },
+  };
+  const run = (graph) =>
+    mapImpact({
+      context: context({ cloudId: 'CLOUD_ID' }),
+      graph,
+      // The caller can open canary 10003 and is refused canary 10009.
+      request: jira({ issues: { 10003: { status: 200, json: { id: '10003' } } } }).request,
+      kv: memoryKv(),
+      now: NOW,
+      readSettings: async () => settings,
+    });
+  const claimed = { answer: empty, canary: { status: 'data' } };
+  const view = await run({ S3: claimed, S4: claimed, S5: claimed });
+  assert.deepEqual(view.snapshot.coverage.S3, { state: 'Seen', reason: 'emptyCanaryProof' });
+  assert.deepEqual(view.snapshot.coverage.S4, { state: 'Unknown', reason: 'canaryNotBrowsable' });
+  assert.deepEqual(view.snapshot.coverage.S5, { state: 'Unknown', reason: 'noCanary' });
+  assert.equal(JSON.stringify(view).includes('SEC-9'), false);
+
+  const blind = await run({ S3: { answer: empty, canary: { status: 'empty' } }, S4: claimed, S5: claimed });
+  assert.equal(blind.snapshot.coverage.S3.reason, 'canaryBlind');
+  const missing = await run({ S3: { answer: empty }, S4: claimed, S5: claimed });
+  assert.equal(missing.snapshot.coverage.S3.reason, 'canaryError');
+  const odd = await run({ S3: { answer: empty, canary: { status: 'cannotBrowse' } }, S4: claimed, S5: claimed });
+  assert.equal(odd.snapshot.coverage.S3.reason, 'canaryError');
+});
+
 test('mapImpact: a payload claiming data with no usable node is not Seen (invented payload)', async () => {
   const graph = graphWith({ S3: { answer: { status: 'data', items: [null, 'x', { title: 'no id' }] } } });
   const view = await mapImpact({ context: context(), graph, request: jira().request, kv: memoryKv(), now: NOW });

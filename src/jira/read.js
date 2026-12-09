@@ -51,6 +51,16 @@ export const readRoot = async (request, issueKey) => {
   return { status: 'ok', issue: { id, key, summary: fields.summary, updated: fields.updated, links } };
 };
 
+/**
+ * Whether the user can open one work item, asked by its numeric id. Used for the canary check.
+ * Anything other than a plain 200, a thrown request included, counts as no.
+ * @returns {Promise<boolean>}
+ */
+export const canBrowseIssue = async (request, issueId) => {
+  const response = await call(request, `/rest/api/3/issue/${encodeURIComponent(issueId)}?fields=summary`);
+  return response.status === 200;
+};
+
 const linkOf = (link) => ({ type: link.type, direction: link.direction, phrase: link.phrase });
 
 /**

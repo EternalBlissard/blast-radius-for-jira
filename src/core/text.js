@@ -43,7 +43,7 @@ export const verdictLine = (counts, coverage) => {
 export const sourceLabel = (sourceId, entry, { canaryKey } = {}) => {
   if (entry.state === STATE.SEEN) {
     const base = entry.reason === 'emptyCanaryProof'
-      ? `Nothing found. Source reachable (canary ${canaryKey} answered)`
+      ? `Nothing found. Source reachable (canary ${canaryKey ? `${canaryKey} ` : ''}answered)`
       : 'Seen';
     return isGraph(sourceId) ? `${base} · only what your access can open` : base;
   }
