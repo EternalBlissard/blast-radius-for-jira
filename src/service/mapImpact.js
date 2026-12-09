@@ -1,6 +1,6 @@
 import { classifyRun } from '../core/classify.js';
 import { classifyItem, latestByEnvironment } from '../core/impact.js';
-import { GRAPH_SOURCES } from '../core/sources.js';
+import { GRAPH_SOURCES, PAGE_SIZE } from '../core/sources.js';
 import { readLinked, readRemoteLinks, readRoot, toClassifierInput } from '../jira/read.js';
 import { saveSnapshot } from '../store/snapshots.js';
 import { callerOf, graphMode, readDefaultSettings } from './views.js';
@@ -16,6 +16,8 @@ import { callerOf, graphMode, readDefaultSettings } from './views.js';
 const ERROR_TEXT_MAX = 300;
 const ANSWER_STATUSES = ['data', 'empty', 'error', 'limit'];
 const NO_ANSWER = 'No graph answer received';
+// A null-node error stops collection on the page it arrives, so one page bounds the count.
+const NULL_NODES_MAX = PAGE_SIZE;
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const isText = (value) => typeof value === 'string' && value.length > 0;
@@ -35,6 +37,11 @@ const cleanAnswer = (answer) => {
     overCap: answer.overCap === true,
   };
   if (typeof answer.errorText === 'string') out.errorText = answer.errorText.slice(0, ERROR_TEXT_MAX);
+  // Count of linked items the graph returned as null; only meaningful on an error.
+  const { nullNodes } = answer;
+  if (answer.status === 'error' && Number.isInteger(nullNodes) && nullNodes > 0 && nullNodes <= NULL_NODES_MAX) {
+    out.nullNodes = nullNodes;
+  }
   return out;
 };
 
@@ -107,7 +114,7 @@ const withBrowseUrl = (item, siteUrl) =>
  * @param {(path: string) => Promise<{status: number, json: object}>} run.request  Jira REST as the user
  * @param {{get: Function, set: Function}} run.kv
  * @param {string} run.now  ISO time of the run
- * @returns {Promise<{state: 'refused'} | {state: 'failed', errorText: string}
+ * @returns {Promise<{state: 'refused'} | {state: 'failed', errorText: string} | {state: 'failed', reason: 'tooLarge'|'badIssueId'}
  *   | {state: 'snapshot', snapshot: object, rootChanged: false}>}  the view readView gives right after
  */
 export const mapImpact = async ({
@@ -164,6 +171,7 @@ export const mapImpact = async ({
     coverage,
     items,
   });
-  if (!result.ok) return { state: 'failed', errorText: `The map could not be stored (${result.reason})` };
+  // The store's reason code is passed bare; the panel turns it into a sentence.
+  if (!result.ok) return { state: 'failed', reason: result.reason };
   return { state: 'snapshot', snapshot: result.snapshot, rootChanged: false };
 };

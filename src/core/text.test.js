@@ -1,7 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { STATE } from './classify.js';
-import { verdictLine, sourceLabel, nextStep, stateAsOf, mappedByOther, expired } from './text.js';
+import {
+  verdictLine,
+  sourceLabel,
+  sourceCaption,
+  ISSUE_LINKS_SEEN_CAPTION,
+  nextStep,
+  stateAsOf,
+  mappedByOther,
+  expired,
+  failureMessage,
+  isKnownFailure,
+  REFUSED_MESSAGE,
+} from './text.js';
 
 const seen = { state: STATE.SEEN, reason: 'answered' };
 const allSeen = { S1: seen, S2: seen, S3: seen, S4: seen, S5: seen };
@@ -58,12 +70,55 @@ test('next step: S1 hiddenLinked without lead', () => {
   );
 });
 
-test('next step: S1 and S2 error is a retry with the error text', () => {
+test('next step: S1 and S2 error is a plain retry', () => {
   for (const id of ['S1', 'S2']) {
-    const step = nextStep(id, nc('error'), ctx);
-    assert.equal(step.action, 'retry');
-    assert.match(step.text, /^Retry\./);
-    assert.match(step.text, /boom/);
+    assert.deepEqual(nextStep(id, nc('error', { errorText: 'boom' }), ctx), { text: 'Retry.', action: 'retry' });
+  }
+});
+
+// Invented error text in the shape the graph sends for null nodes.
+const RAW = "The field at path '/jiraWorkItemLinkedExternalPullRequests/edges[0]/node' was declared as a non null type";
+
+test('no step ever returns raw error text (invented error)', () => {
+  const reasons = ['error', 'limit', 'canaryError', 'limitElsewhere', 'overCap', 'linkCap', 'noCanary', 'canaryBlind'];
+  for (const id of ['S1', 'S2', 'S3', 'S4', 'S5']) {
+    for (const reason of reasons) {
+      const step = nextStep(id, nc(reason, { errorText: RAW }), { ...ctx, errorText: RAW });
+      assert.doesNotMatch(step.text, /field at path|non null|Error:|boom/, `${id} ${reason}`);
+    }
+    const nulls = nextStep(id, nc('error', { errorText: RAW, nullNodes: 2 }), ctx);
+    assert.doesNotMatch(nulls.text, /field at path|non null|Error:/);
+  }
+});
+
+test('null nodes: one item, each graph source', () => {
+  const expected = {
+    S3: 'Jira knows 1 pull request is linked but did not return it.',
+    S4: 'Jira knows 1 deployment is linked but did not return it.',
+    S5: 'Jira knows 1 goal is linked but did not return it.',
+  };
+  for (const [id, text] of Object.entries(expected)) {
+    assert.deepEqual(nextStep(id, nc('error', { errorText: RAW, nullNodes: 1 }), ctx), { text, action: 'retry' });
+  }
+});
+
+test('null nodes: more than one item, each graph source', () => {
+  const expected = {
+    S3: 'Jira knows 2 pull requests are linked but did not return them.',
+    S4: 'Jira knows 3 deployments are linked but did not return them.',
+    S5: 'Jira knows 4 goals are linked but did not return them.',
+  };
+  const counts = { S3: 2, S4: 3, S5: 4 };
+  for (const [id, text] of Object.entries(expected)) {
+    assert.deepEqual(nextStep(id, nc('error', { nullNodes: counts[id] }), ctx), { text, action: 'retry' });
+  }
+});
+
+test('null nodes count only for a graph error, and only as a positive whole number', () => {
+  assert.equal(nextStep('S3', nc('limit', { nullNodes: 1 }), ctx).text, 'Retry in 30 seconds.');
+  assert.equal(nextStep('S1', nc('error', { nullNodes: 1 }), ctx).text, 'Retry.');
+  for (const nullNodes of [0, -1, 1.5, '2']) {
+    assert.equal(nextStep('S3', nc('error', { nullNodes }), ctx).text, 'Retry in 30 seconds.');
   }
 });
 
@@ -97,9 +152,7 @@ test('next step: canary read came back empty', () => {
 
 test('next step: graph error, limit and canary error retry in 30 seconds', () => {
   for (const reason of ['error', 'limit', 'canaryError']) {
-    const step = nextStep('S3', nc(reason), ctx);
-    assert.equal(step.action, 'retry');
-    assert.match(step.text, /^Retry in 30 seconds\. Error: boom$/);
+    assert.deepEqual(nextStep('S3', nc(reason, { errorText: 'boom' }), ctx), { text: 'Retry in 30 seconds.', action: 'retry' });
   }
 });
 
@@ -123,4 +176,41 @@ test('R10, R4, R5 strings', () => {
   assert.equal(stateAsOf('open', t), 'open as of 2026-12-08 10:30 UTC');
   assert.equal(mappedByOther(t), 'Mapped at 2026-12-08 10:30 UTC by another person. Refresh as me');
   assert.equal(expired(t), 'Mapped at 2026-12-08 10:30 UTC. Refresh');
+});
+
+test('failureMessage: own codes have fixed sentences and no retry', () => {
+  assert.deepEqual(failureMessage('tooLarge'), { text: 'This map is too large to store, so nothing was saved.' });
+  assert.deepEqual(failureMessage('badIssueId'), { text: 'This work item could not be identified, so nothing was saved.' });
+  assert.equal(isKnownFailure('tooLarge'), true);
+  assert.equal(isKnownFailure('badIssueId'), true);
+});
+
+test('failureMessage: anything else gets the fallback with retry and never echoes the text', () => {
+  const RAW = 'secret-ish raw error 503';
+  for (const reason of [RAW, 'prepare', 'noAccount', 'toString', undefined, null, 42]) {
+    const result = failureMessage(reason);
+    assert.deepEqual(result, { text: 'The map could not be made. Try again.', action: 'retry' });
+    assert.equal(isKnownFailure(reason), false);
+  }
+  assert.equal(failureMessage(RAW).text.includes(RAW), false);
+});
+
+test('refused message says nothing about the item', () => {
+  assert.equal(REFUSED_MESSAGE, 'You cannot view this work item, so there is nothing to map.');
+});
+
+test('issue links caption: only S1 Seen has it, whatever the reason', () => {
+  const sentence = 'Links to items you cannot open are not shown by Jira.';
+  assert.equal(ISSUE_LINKS_SEEN_CAPTION, sentence);
+  assert.equal(sourceCaption('S1', seen), sentence);
+  assert.equal(sourceCaption('S1', { state: STATE.SEEN, reason: 'items' }), sentence);
+  for (const entry of [
+    { state: STATE.NOT_PERMITTED, reason: 'hiddenLinked' },
+    nc('error'),
+    nc('linkCap'),
+    unk('graphOff'),
+  ]) {
+    assert.equal(sourceCaption('S1', entry), null);
+  }
+  for (const id of ['S2', 'S3', 'S4', 'S5']) assert.equal(sourceCaption(id, seen), null);
 });

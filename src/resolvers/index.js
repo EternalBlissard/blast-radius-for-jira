@@ -1,7 +1,8 @@
 import Resolver from '@forge/resolver';
 import api, { assumeTrustedRoute } from '@forge/api';
 import { kvs } from '@forge/kvs';
-import { prepare, readView } from '../service/views.js';
+import { callerOf, prepare, readView } from '../service/views.js';
+import { mapImpactLine, prepareLine, readViewLine } from '../service/logLines.js';
 import { mapImpact } from '../service/mapImpact.js';
 import { createDemoData } from './demo.js';
 
@@ -40,10 +41,29 @@ const jiraAsUser = async (path) => {
 
 // Only `context` is passed on. The payload is ignored on purpose: identity and the open work item
 // must come from the platform, never from what the browser sends.
-resolver.define('prepare', ({ context }) => prepare({ context }));
-resolver.define('readView', ({ context }) => readView({ context, request: jiraAsUser, kv: kvs, now: new Date().toISOString() }));
+// Each call writes one `BR|` log line built in src/service/logLines.js. Logging never changes the
+// result and never throws.
+const logged = (buildLine, context, result) => {
+  try {
+    console.log(buildLine({ issueKey: callerOf(context).issueKey, result }));
+  } catch (error) {
+    // A log line is never worth a failed call.
+  }
+  return result;
+};
+
+resolver.define('prepare', async ({ context }) => logged(prepareLine, context, await prepare({ context })));
+resolver.define('readView', async ({ context }) =>
+  logged(readViewLine, context, await readView({ context, request: jiraAsUser, kv: kvs, now: new Date().toISOString() })),
+);
 // Only `payload.graph` is passed on, and it is cleaned inside mapImpact before use.
-resolver.define('mapImpact', ({ context, payload }) => mapImpact({ context, graph: payload && payload.graph, request: jiraAsUser, kv: kvs, now: new Date().toISOString() }));
+resolver.define('mapImpact', async ({ context, payload }) =>
+  logged(
+    mapImpactLine,
+    context,
+    await mapImpact({ context, graph: payload && payload.graph, request: jiraAsUser, kv: kvs, now: new Date().toISOString() }),
+  ),
+);
 
 // Jira REST as the calling user with a method and a JSON body, for the demo data writes.
 // Needs scope write:jira-work, which the manifest does not declare yet (task 1.12).

@@ -120,59 +120,6 @@ const bridgeGraphProbe = async () => {
   await report('B1 bridge graph custom ui', value);
 };
 
-// TASK 1.2 (B8): list the values the status fields can take, by introspection.
-// Introspection needs a Company_Operation name like every other graph operation.
-const TYPE_REF = 'kind name ofType { kind name ofType { kind name ofType { kind name } } }';
-const namedType = (ref) => {
-  let t = ref;
-  while (t && t.ofType) t = t.ofType;
-  return t ? { kind: t.kind, name: t.name } : null;
-};
-const describeType = async (name) => {
-  const r = await graph(
-    `query BlastRadius_Type${name} {
-      __type(name: "${name}") { kind name enumValues { name } fields { name type { ${TYPE_REF} } } }
-    }`
-  );
-  return { errors: r.errors || r.thrown || null, type: r.data ? r.data.__type : null };
-};
-const introspectStatuses = async () => {
-  const value = {};
-  const wanted = { ExternalPullRequest: ['status'], ExternalDeployment: ['state', 'environment'] };
-  for (const [typeName, fieldNames] of Object.entries(wanted)) {
-    const parent = await describeType(typeName);
-    if (!parent.type) {
-      value[typeName] = { errors: parent.errors };
-      continue;
-    }
-    for (const fieldName of fieldNames) {
-      const field = (parent.type.fields || []).find((f) => f.name === fieldName);
-      const target = field ? namedType(field.type) : null;
-      const entry = { fieldType: target };
-      if (target && target.name && target.kind !== 'SCALAR') {
-        const detail = await describeType(target.name);
-        entry.errors = detail.errors;
-        entry.enumValues = detail.type && detail.type.enumValues ? detail.type.enumValues.map((v) => v.name) : null;
-        entry.fields = detail.type && detail.type.fields
-          ? detail.type.fields.map((f) => ({ name: f.name, type: namedType(f.type) }))
-          : null;
-        // One level deeper for object fields that are enums themselves (for example an environment type).
-        for (const sub of entry.fields || []) {
-          if (sub.type && sub.type.kind === 'ENUM') {
-            const subDetail = await describeType(sub.type.name);
-            sub.enumValues = subDetail.type && subDetail.type.enumValues ? subDetail.type.enumValues.map((v) => v.name) : null;
-          }
-        }
-      }
-      value[`${typeName}.${fieldName}`] = entry;
-    }
-  }
-  await report('B8 status values', value);
-};
-document.getElementById('introspect').addEventListener('click', () => {
-  introspectStatuses();
-});
-
 // Record CSP violations too: they are the failure this probe is looking for.
 document.addEventListener('securitypolicyviolation', (e) => {
   invoke('report', { name: 'P6 csp violation', value: { directive: e.violatedDirective, blocked: e.blockedURI } }).catch(() => {});

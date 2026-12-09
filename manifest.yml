@@ -1,5 +1,12 @@
 modules:
   jira:issuePanel:
+    - key: blast-radius-panel
+      resource: panel
+      resolver:
+        function: resolver
+      render: native
+      title: Blast Radius
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
     - key: blast-radius-map-probe
       resource: map
       resolver:
@@ -19,6 +26,8 @@ modules:
 resources:
   - key: main
     path: src/frontend/index.jsx
+  - key: panel
+    path: src/frontend/panel.jsx
   - key: map
     path: static/cy
 permissions:

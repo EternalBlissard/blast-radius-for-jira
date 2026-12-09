@@ -15,17 +15,39 @@ const isLimitError = (error) =>
   LIMIT_PATTERN.test(String(error && error.message)) ||
   (error && error.extensions && error.extensions.statusCode === 429);
 
+const NULL_NODE = 'NullValueInNonNullableField';
+
+// Edges the graph counted but returned as null: every error is a null-value error on an edge of
+// `field`, and the connection itself is present. Returns the number of null edges, or 0.
+const countNullNodes = (response, field) => {
+  const connection = response.data && response.data[field];
+  if (!connection || !Array.isArray(connection.edges)) return 0;
+  const pathOf = (error) =>
+    Array.isArray(error.path) ? error.path.map(String) : String(error.path || '').split('/').filter(Boolean);
+  const onEdge = (error) => {
+    if (!error || !error.extensions || error.extensions.classification !== NULL_NODE) return false;
+    const path = pathOf(error);
+    return path[0] === field && path[1] === 'edges';
+  };
+  if (!response.errors.every(onEdge)) return 0;
+  return connection.edges.filter((edge) => edge === null || (edge && edge.node == null)).length;
+};
+
 /**
  * Turn one raw Teamwork Graph response into a status the classifier understands.
  * Graph errors arrive as HTTP 200 with an `errors` array, so the HTTP status is never read.
- * @returns {{status: 'data'|'empty'|'error'|'limit', items: object[], hasNextPage: boolean, errorText?: string}}
+ * `nullNodes` is set when the graph counted linked items but returned them as null.
+ * @returns {{status: 'data'|'empty'|'error'|'limit', items: object[], hasNextPage: boolean,
+ *   errorText?: string, nullNodes?: number}}
  */
 export const readGraphAnswer = (response, field) => {
   const fail = (status, errorText) => ({ status, items: [], hasNextPage: false, errorText });
   if (!response || typeof response !== 'object') return fail('error', 'No response from the graph');
   if (Array.isArray(response.errors) && response.errors.length > 0) {
     const limited = response.errors.some(isLimitError);
-    return fail(limited ? 'limit' : 'error', String(response.errors[0].message));
+    const out = fail(limited ? 'limit' : 'error', String(response.errors[0].message));
+    const nullNodes = limited ? 0 : countNullNodes(response, field);
+    return nullNodes > 0 ? { ...out, nullNodes } : out;
   }
   const connection = response.data && response.data[field];
   if (!connection || !Array.isArray(connection.edges)) return fail('error', `No data for ${field}`);
@@ -35,7 +57,12 @@ export const readGraphAnswer = (response, field) => {
 };
 
 const seen = (reason) => ({ state: STATE.SEEN, reason });
-const notChecked = (reason, errorText) => ({ state: STATE.NOT_CHECKED, reason, ...(errorText ? { errorText } : {}) });
+const notChecked = (reason, errorText, nullNodes) => ({
+  state: STATE.NOT_CHECKED,
+  reason,
+  ...(errorText ? { errorText } : {}),
+  ...(nullNodes > 0 ? { nullNodes } : {}),
+});
 
 const classifyLinks = (links) => {
   if (links.status === 'error') return notChecked('error', links.errorText);
@@ -53,7 +80,7 @@ const classifyRemoteLinks = (remote) => {
 
 const classifyGraphSource = ({ answer, canary }, anyLimit) => {
   if (answer.status === 'limit') return notChecked('limit', answer.errorText);
-  if (answer.status === 'error') return notChecked('error', answer.errorText);
+  if (answer.status === 'error') return notChecked('error', answer.errorText, answer.nullNodes);
   if (answer.overCap) return notChecked('overCap');
   if (answer.status === 'data') return seen('items');
   // Empty answer from here on: it needs proof before it counts.

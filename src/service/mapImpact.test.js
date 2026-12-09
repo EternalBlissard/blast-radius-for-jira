@@ -221,7 +221,15 @@ test('mapImpact: a map too large to store surfaces as failed (invented data)', a
   const kv = memoryKv();
   const big = Array.from({ length: Math.ceil(MAX_BYTES / 200) + 50 }, (_, i) => ({ id: `pr-${i}`, title: 't'.repeat(200), status: 'OPEN' }));
   const view = await mapImpact({ context: context(), graph: graphWith({ S3: data(big) }), request: jira().request, kv, now: NOW });
-  assert.deepEqual(view, { state: 'failed', errorText: 'The map could not be stored (tooLarge)' });
+  assert.deepEqual(view, { state: 'failed', reason: 'tooLarge' });
+  assert.equal(kv.sets.length, 0);
+});
+
+test('mapImpact: a root item with an unusable id surfaces as the bare badIssueId code (invented data)', async () => {
+  const kv = memoryKv();
+  const root = { status: 200, json: { id: 'not-a-number', key: 'PAY-3', fields: { summary: 'Root', updated: NOW, issuelinks: [] } } };
+  const view = await mapImpact({ context: context(), graph: graphWith(), request: jira({ root }).request, kv, now: NOW });
+  assert.deepEqual(view, { state: 'failed', reason: 'badIssueId' });
   assert.equal(kv.sets.length, 0);
 });
 
@@ -270,4 +278,14 @@ test('toItem: string fields only, https links only, no id no item (invented node
   assert.equal(toItem('S3', { id: 42 }), null);
   assert.equal(toItem('S1', { id: 'x' }), null);
   assert.equal(toItem('S3', null), null);
+});
+
+test('cleanGraph: keeps a null-node count on an error only, and only a bounded whole number (invented payload)', () => {
+  const error = (nullNodes) => ({ answer: { status: 'error', items: [], errorText: 'x', nullNodes } });
+  const cleaned = cleanGraph({ S3: error(2), S4: error(26), S5: error('2') });
+  assert.equal(cleaned.S3.answer.nullNodes, 2);
+  assert.equal('nullNodes' in cleaned.S4.answer, false);
+  assert.equal('nullNodes' in cleaned.S5.answer, false);
+  const onData = cleanGraph({ S3: { answer: { status: 'data', items: [realPullRequest], nullNodes: 2 } } });
+  assert.equal('nullNodes' in onData.S3.answer, false);
 });

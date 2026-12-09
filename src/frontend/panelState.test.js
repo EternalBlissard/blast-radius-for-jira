@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { STATE } from '../core/classify.js';
-import { panelState, GROUPS, TITLE_LIMIT, GROUP_LIMIT } from './panelState.js';
+import { panelState, truncate, GROUPS, TITLE_LIMIT, GROUP_LIMIT, LOG_TEXT_LIMIT } from './panelState.js';
 
 const AT = '2026-12-01T10:00:00.000Z';
 const seen = { state: STATE.SEEN, reason: 'answered' };
@@ -43,13 +43,64 @@ test('R4 mapped by someone else shows the time only and Refresh as me (invented 
   });
 });
 
-test('refused view shows nothing about the item (invented view)', () => {
-  assert.deepEqual(panelState({ state: 'refused' }, opts), { kind: 'refused' });
+test('refused view shows one sentence and nothing about the item (invented view)', () => {
+  assert.deepEqual(panelState({ state: 'refused' }, opts), {
+    kind: 'refused',
+    message: 'You cannot view this work item, so there is nothing to map.',
+  });
 });
 
-test('failed view shows the error and Retry (invented view)', () => {
-  const result = panelState({ state: 'failed', errorText: 'boom' }, opts);
-  assert.deepEqual(result, { kind: 'failed', message: 'Retry. Error: boom', action: 'retry' });
+test('failed view with tooLarge: fixed sentence, no Retry, nothing to log (invented view)', () => {
+  assert.deepEqual(panelState({ state: 'failed', reason: 'tooLarge' }, opts), {
+    kind: 'failed',
+    message: 'This map is too large to store, so nothing was saved.',
+  });
+});
+
+test('failed view with badIssueId: fixed sentence, no Retry, nothing to log (invented view)', () => {
+  assert.deepEqual(panelState({ state: 'failed', reason: 'badIssueId' }, opts), {
+    kind: 'failed',
+    message: 'This work item could not be identified, so nothing was saved.',
+  });
+});
+
+test('failed view with raw error text: fallback with Retry, text only in logText (invented view)', () => {
+  const result = panelState({ state: 'failed', errorText: 'boom from the network' }, opts);
+  assert.deepEqual(result, {
+    kind: 'failed',
+    message: 'The map could not be made. Try again.',
+    action: 'retry',
+    logText: 'boom from the network',
+  });
+  assert.equal(result.message.includes('boom'), false);
+});
+
+test('failed view with an unknown reason code: fallback with Retry and the code logged (invented view)', () => {
+  for (const reason of ['noAccount', 'prepare', 'constructor', '__proto__']) {
+    const result = panelState({ state: 'failed', reason }, opts);
+    assert.equal(result.message, 'The map could not be made. Try again.');
+    assert.equal(result.action, 'retry');
+    assert.equal(result.logText, reason);
+  }
+});
+
+test('failed view with a reason code wrapped in a sentence is not matched (invented view)', () => {
+  const result = panelState({ state: 'failed', errorText: 'The map could not be stored (tooLarge)' }, opts);
+  assert.equal(result.message, 'The map could not be made. Try again.');
+  assert.equal(result.action, 'retry');
+});
+
+test('failed view log text is cut to the limit (invented view)', () => {
+  const result = panelState({ state: 'failed', errorText: 'e'.repeat(1000) }, opts);
+  assert.equal(result.logText.length, LOG_TEXT_LIMIT);
+});
+
+test('unknown view state shows the fallback with Retry (invented view)', () => {
+  assert.deepEqual(panelState({ state: 'strange' }, opts), {
+    kind: 'failed',
+    message: 'The map could not be made. Try again.',
+    action: 'retry',
+  });
 });
 
 test('Jira-only mode when graph is switched off (invented view)', () => {
@@ -90,7 +141,10 @@ test('own snapshot carries verdict, meter, groups and blind spots in screen orde
   assert.deepEqual(Object.keys(result).slice(1, 6), ['collectedAt', 'rootChanged', 'verdict', 'meter', 'groups']);
   assert.equal(result.verdict, '1 blocked work item · 1 open pull request · 1 source not seen');
   assert.deepEqual(result.meter.map((r) => r.source), ['S1', 'S2', 'S3', 'S4', 'S5']);
-  assert.deepEqual(result.meter[0], { source: 'S1', name: 'Issue links', state: 'Seen', label: 'Seen', time: AT });
+  assert.deepEqual(result.meter[0], {
+    source: 'S1', name: 'Issue links', state: 'Seen', label: 'Seen', time: AT,
+    caption: 'Links to items you cannot open are not shown by Jira.',
+  });
   assert.equal(result.meter[3].label, 'Not checked');
   const pr = result.groups[1].rows[0];
   assert.equal(pr.status, 'OPEN as of 2026-12-01 10:00 UTC');
@@ -98,7 +152,7 @@ test('own snapshot carries verdict, meter, groups and blind spots in screen orde
   assert.deepEqual(result.groups[2].rows[0], { kind: 'hidden', source: 'S1', id: 'h1' });
   assert.deepEqual(result.blindSpots, [{
     source: 'S4', name: 'Deployments', state: 'Not checked',
-    step: { text: 'Retry in 30 seconds. Error: boom', action: 'retry' },
+    step: { text: 'Retry in 30 seconds.', action: 'retry' },
   }]);
 });
 
@@ -141,4 +195,78 @@ test('a group above 12 items is collapsed, 12 is not (invented view)', () => {
 test('root changed after collection is flagged on the own snapshot (invented view)', () => {
   assert.equal(panelState(snapshotView([], allSeen, { rootChanged: true }), opts).rootChanged, true);
   assert.equal(panelState(snapshotView([]), opts).rootChanged, false);
+});
+
+test('truncate cuts at the last whole word and never exceeds the limit (invented text)', () => {
+  const text = `${'word '.repeat(20)}end`;
+  const result = truncate(text);
+  assert.ok(result.length <= TITLE_LIMIT);
+  assert.ok(result.endsWith('word…'));
+  assert.equal(result, `${'word '.repeat(16).trimEnd()}…`);
+});
+
+test('truncate keeps a string of exactly the limit unchanged (invented text)', () => {
+  const exact = `${'abcd '.repeat(15)}abcde`;
+  assert.equal(exact.length, TITLE_LIMIT);
+  assert.equal(truncate(exact), exact);
+});
+
+test('truncate keeps the last word when it ends exactly at the room left (invented text)', () => {
+  const text = `${'a'.repeat(TITLE_LIMIT - 1)} tail`;
+  assert.equal(truncate(text), `${'a'.repeat(TITLE_LIMIT - 1)}…`);
+});
+
+test('truncate cuts one long word hard (invented text)', () => {
+  const result = truncate('z'.repeat(200));
+  assert.equal(result, `${'z'.repeat(TITLE_LIMIT - 1)}…`);
+});
+
+test('truncate drops trailing punctuation and spaces before the ellipsis (invented text)', () => {
+  const comma = `${'b'.repeat(70)} xxxxx, ${'y'.repeat(20)}`;
+  assert.equal(truncate(comma), `${'b'.repeat(70)} xxxxx…`);
+  const dash = `${'c'.repeat(70)} xxxx - ${'y'.repeat(20)}`;
+  assert.equal(truncate(dash), `${'c'.repeat(70)} xxxx…`);
+});
+
+test('truncate leaves short and non-string titles alone', () => {
+  assert.equal(truncate('short'), 'short');
+  assert.equal(truncate(undefined), undefined);
+});
+
+const S1_CAPTION = 'Links to items you cannot open are not shown by Jira.';
+
+test('issue links caption sits on the S1 meter row when S1 is Seen, no other row has one (invented view)', () => {
+  const result = panelState(snapshotView([]), opts);
+  assert.equal(result.meter[0].caption, S1_CAPTION);
+  for (const row of result.meter.slice(1)) assert.equal('caption' in row, false);
+});
+
+test('issue links caption is absent in every other S1 state, next step unchanged (invented view)', () => {
+  const others = [
+    [{ state: STATE.NOT_PERMITTED, reason: 'hiddenLinked' },
+      { text: 'Ask Ada of project ABC whether ABC-1 affects their linked work', action: 'copy' }],
+    [{ state: STATE.NOT_CHECKED, reason: 'error' }, { text: 'Retry.', action: 'retry' }],
+    [{ state: STATE.NOT_CHECKED, reason: 'linkCap' },
+      { text: "First 25 links verified. Open the work item's links in Jira to see the rest" }],
+    [{ state: STATE.UNKNOWN, reason: 'limit' }, { text: 'Retry.', action: 'retry' }],
+  ];
+  const ctx = { lead: 'Ada', projectKey: 'ABC', itemKey: 'ABC-1' };
+  for (const [entry, step] of others) {
+    const result = panelState(snapshotView([], { ...allSeen, S1: entry }, { ctx }), opts);
+    for (const row of result.meter) assert.equal('caption' in row, false);
+    assert.deepEqual(result.blindSpots, [{ source: 'S1', name: 'Issue links', state: entry.state, step }]);
+  }
+});
+
+test('issue links caption is the same for snapshots that differ only in items (invented view)', () => {
+  const few = [];
+  const many = [
+    { kind: 'workItem', source: 'S1', id: '1', key: 'XYZ-1', title: 'One', class: 'Related',
+      link: { type: 'Relates', direction: 'outward', phrase: 'relates to' } },
+    { kind: 'remoteLink', source: 'S2', id: 'r1', title: 'Doc', url: 'https://example.invalid/d', class: 'Context' },
+  ];
+  const a = panelState(snapshotView(few), opts);
+  const b = panelState(snapshotView(many), opts);
+  assert.equal(a.meter[0].caption, S1_CAPTION);
+  assert.deepEqual(a.meter, b.meter);
 });
