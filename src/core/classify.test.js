@@ -112,3 +112,43 @@ test('graph switched off or absent sets S3 to S5 Not checked and keeps S1, S2', 
   for (const id of ['S3', 'S4', 'S5']) assert.deepEqual(off[id], { state: STATE.NOT_CHECKED, reason: 'graphOff' });
   assert.equal(classifyRun(run({ graphMode: 'absent', graph: {} })).S4.reason, 'noGraphBuild');
 });
+
+// Invented answer in the shape observed for linked items the graph will not return:
+// the edges are null and there is one null-value error per edge.
+const nullEdges = (field, n, extra = {}) => ({
+  errors: Array.from({ length: n }, (_, i) => ({
+    message: `The field at path '/${field}/edges[${i}]/node' was declared as a non null type`,
+    path: [field, 'edges', i, 'node'],
+    extensions: { classification: 'NullValueInNonNullableField' },
+  })),
+  data: { [field]: { edges: Array.from({ length: n }, () => null), pageInfo: { hasNextPage: false } } },
+  ...extra,
+});
+
+test('null edges read as an error with their count (invented answer)', () => {
+  const answer = readGraphAnswer(nullEdges(PR, 3), PR);
+  assert.equal(answer.status, 'error');
+  assert.equal(answer.nullNodes, 3);
+  assert.deepEqual(answer.items, []);
+});
+
+test('null-node count needs every error on an edge of the field (invented answers)', () => {
+  const mixed = nullEdges(PR, 1);
+  mixed.errors.push({ message: 'other', extensions: { classification: 'ValidationError' } });
+  assert.equal(readGraphAnswer(mixed, PR).nullNodes, undefined);
+  const otherField = nullEdges(PR, 1);
+  assert.equal(readGraphAnswer(otherField, DEPLOY).nullNodes, undefined);
+  assert.equal(readGraphAnswer({ ...nullEdges(PR, 1), data: { [PR]: null } }, PR).nullNodes, undefined);
+  const stringPath = nullEdges(PR, 2);
+  for (const error of stringPath.errors) error.path = error.path.join('/');
+  assert.equal(readGraphAnswer(stringPath, PR).nullNodes, 2);
+});
+
+test('null nodes keep the source Not checked and reach the coverage entry (invented answer)', () => {
+  const answer = { ...readGraphAnswer(nullEdges(PR, 1), PR), overCap: false };
+  const result = classifyRun(run({ graph: { S3: { answer }, S4: { answer: data }, S5: { answer: data } } })).S3;
+  assert.equal(result.state, STATE.NOT_CHECKED);
+  assert.equal(result.reason, 'error');
+  assert.equal(result.nullNodes, 1);
+  assert.match(result.errorText, /non null/);
+});

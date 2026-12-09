@@ -10,7 +10,8 @@ const endCursorOf = (response, field) => {
 /**
  * Read one graph source for one work item, page by page, up to PAGE_CAP pages.
  * @param {(query: string, variables: object) => Promise<object>} request  the bridge graph call
- * @returns {Promise<{status: 'data'|'empty'|'error'|'limit', items: object[], overCap: boolean, errorText?: string}>}
+ * @returns {Promise<{status: 'data'|'empty'|'error'|'limit', items: object[], overCap: boolean, errorText?: string,
+ *   nullNodes?: number}>}
  */
 export const collectSource = async (request, sourceId, ari) => {
   const { query, field } = buildQuery(sourceId);
@@ -20,7 +21,8 @@ export const collectSource = async (request, sourceId, ari) => {
     const response = await request(query, { id: ari, after });
     const answer = readGraphAnswer(response, field);
     if (answer.status === 'error' || answer.status === 'limit') {
-      return { status: answer.status, items: [], overCap: false, errorText: answer.errorText };
+      const failed = { status: answer.status, items: [], overCap: false, errorText: answer.errorText };
+      return answer.nullNodes ? { ...failed, nullNodes: answer.nullNodes } : failed;
     }
     items.push(...answer.items);
     if (!answer.hasNextPage) return { status: items.length > 0 ? 'data' : 'empty', items, overCap: false };

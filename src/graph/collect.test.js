@@ -165,3 +165,12 @@ test('output feeds classifyRun', async () => {
   assert.equal(coverage.S4.reason, 'canaryNotBrowsable');
   assert.equal(coverage.S5.reason, 'noCanary');
 });
+
+test('null edges pass their count on (invented answer in the observed shape)', async () => {
+  const { request } = recorder((query, variables, field) => ({
+    errors: [{ message: 'null node', path: [field, 'edges', 0, 'node'], extensions: { classification: 'NullValueInNonNullableField' } }],
+    data: { [field]: { edges: [null], pageInfo: { hasNextPage: false } } },
+  }));
+  const result = await collectSource(request, 'S4', ARI);
+  assert.deepEqual(result, { status: 'error', items: [], overCap: false, errorText: 'null node', nullNodes: 1 });
+});

@@ -10,6 +10,7 @@ const KIND_PHRASES = [
 ];
 
 const SINGULAR = { S1: 'issue link', S2: 'remote link', S3: 'pull request', S4: 'deployment', S5: 'goal' };
+const PLURAL = { S1: 'issue links', S2: 'remote links', S3: 'pull requests', S4: 'deployments', S5: 'goals' };
 const sourceName = (id) => (SOURCES.find((s) => s.id === id) || { name: id }).name;
 const isGraph = (id) => id === 'S3' || id === 'S4' || id === 'S5';
 
@@ -51,17 +52,32 @@ export const sourceLabel = (sourceId, entry, { canaryKey } = {}) => {
   return 'Not checked';
 };
 
-const withError = (text, errorText) => (errorText ? `${text} Error: ${errorText}` : text);
+// Jira leaves out links to items the reader cannot open, so a Seen issue-link source says so.
+// Depends on the source state alone: never on the reader, a count or the items.
+export const ISSUE_LINKS_SEEN_CAPTION = 'Links to items you cannot open are not shown by Jira.';
+
+/**
+ * A quiet line shown under a source's meter row, or null when there is none.
+ * @returns {string|null}
+ */
+export const sourceCaption = (sourceId, entry) =>
+  sourceId === 'S1' && entry && entry.state === STATE.SEEN ? ISSUE_LINKS_SEEN_CAPTION : null;
+
+// The graph counted linked items but returned each of them as null.
+const nullNodesText = (sourceId, n) =>
+  n === 1
+    ? `Jira knows 1 ${SINGULAR[sourceId]} is linked but did not return it.`
+    : `Jira knows ${n} ${PLURAL[sourceId]} are linked but did not return them.`;
 
 /**
  * The fixed next step for a source, or null when the source was Seen.
- * @param {object} ctx  lead, projectKey, itemKey, installLink, scope, errorText
+ * Raw error text is never part of the returned text; it stays in the stored coverage entry.
+ * @param {object} ctx  lead, projectKey, itemKey, installLink, scope
  * @returns {{text: string, action?: 'retry'|'copy'}|null}
  */
 export const nextStep = (sourceId, entry, ctx = {}) => {
   if (entry.state === STATE.SEEN) return null;
   const name = sourceName(sourceId);
-  const errorText = entry.errorText || ctx.errorText;
   switch (entry.reason) {
     case 'hiddenLinked':
       if (!ctx.lead) return { text: `Ask a Jira admin who owns project ${ctx.projectKey}`, action: 'copy' };
@@ -71,8 +87,11 @@ export const nextStep = (sourceId, entry, ctx = {}) => {
       };
     case 'error':
     case 'limit':
-      if (isGraph(sourceId)) return { text: withError('Retry in 30 seconds.', errorText), action: 'retry' };
-      return { text: withError('Retry.', errorText), action: 'retry' };
+      if (isGraph(sourceId) && entry.reason === 'error' && Number.isInteger(entry.nullNodes) && entry.nullNodes > 0) {
+        return { text: nullNodesText(sourceId, entry.nullNodes), action: 'retry' };
+      }
+      if (isGraph(sourceId)) return { text: 'Retry in 30 seconds.', action: 'retry' };
+      return { text: 'Retry.', action: 'retry' };
     case 'noCanary':
       return { text: `Ask a Jira admin to pick a canary item that has a ${SINGULAR[sourceId]} in Coverage Doctor` };
     case 'canaryNotBrowsable':
@@ -86,7 +105,7 @@ export const nextStep = (sourceId, entry, ctx = {}) => {
         text: `Your account cannot see ${name.toLowerCase()} for the canary. Ask an org admin to grant the ${ctx.scope} scope or connect the tool`,
       };
     case 'canaryError':
-      return { text: withError('Retry in 30 seconds.', errorText), action: 'retry' };
+      return { text: 'Retry in 30 seconds.', action: 'retry' };
     case 'limitElsewhere':
       return {
         text: 'Another source was rate limited, so this empty answer is not trusted. Retry in 30 seconds',
@@ -107,3 +126,25 @@ export const mappedByOther = (collectedAt) =>
   `Mapped at ${formatTime(collectedAt)} by another person. Refresh as me`;
 
 export const expired = (collectedAt) => `Mapped at ${formatTime(collectedAt)}. Refresh`;
+
+// Whole-run failures. Only the app's own reason codes have a sentence of their own; any other
+// text (thrown errors, unknown reasons) gets the fallback and is never shown.
+const FAILURE_SENTENCES = new Map([
+  ['tooLarge', 'This map is too large to store, so nothing was saved.'],
+  ['badIssueId', 'This work item could not be identified, so nothing was saved.'],
+]);
+const FAILURE_FALLBACK = 'The map could not be made. Try again.';
+
+/** True when the reason is one of the app's own failure codes. */
+export const isKnownFailure = (reason) => typeof reason === 'string' && FAILURE_SENTENCES.has(reason);
+
+/**
+ * The sentence for a whole-run failure. Known codes offer no retry: running again gives the same result.
+ * @param {unknown} reason  reason code or raw error text
+ * @returns {{text: string, action?: 'retry'}}
+ */
+export const failureMessage = (reason) =>
+  isKnownFailure(reason) ? { text: FAILURE_SENTENCES.get(reason) } : { text: FAILURE_FALLBACK, action: 'retry' };
+
+// The caller cannot open the work item: nothing about it is shown, not even whether a map exists.
+export const REFUSED_MESSAGE = 'You cannot view this work item, so there is nothing to map.';

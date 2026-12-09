@@ -1,11 +1,23 @@
 import { SOURCES } from '../core/sources.js';
 import { STATE } from '../core/classify.js';
-import { verdictLine, sourceLabel, nextStep, stateAsOf, mappedByOther, expired } from '../core/text.js';
+import {
+  verdictLine,
+  sourceLabel,
+  sourceCaption,
+  nextStep,
+  stateAsOf,
+  mappedByOther,
+  expired,
+  failureMessage,
+  isKnownFailure,
+  REFUSED_MESSAGE,
+} from '../core/text.js';
 
 // Decides what the list panel shows for one view. No UI code here, so every state is testable.
 
 export const TITLE_LIMIT = 80;
 export const GROUP_LIMIT = 12;
+export const LOG_TEXT_LIMIT = 300;
 
 // Screen order of the item groups, keyed by the item's `class`.
 export const GROUPS = ['Affected', 'In flight', 'Upstream', 'Related', 'Context', 'Hidden', 'Unmapped status'];
@@ -13,9 +25,36 @@ export const GROUPS = ['Affected', 'In flight', 'Upstream', 'Related', 'Context'
 const STATE_AS_OF_KINDS = new Set(['pullRequest', 'deployment', 'goal']);
 const JIRA_ONLY_REASONS = new Set(['graphOff', 'noGraphBuild']);
 
+// Whitespace and punctuation that should not sit right before the ellipsis.
+const TRAILING = /[\s,.;:!?\-\u2013\u2014/(]+$/u;
+
+/**
+ * Shorten a title to at most `limit` characters, ellipsis included. Cuts after the last whole word
+ * that fits; a first word longer than the limit is cut hard.
+ */
 export const truncate = (text, limit = TITLE_LIMIT) => {
   if (typeof text !== 'string' || text.length <= limit) return text;
-  return `${text.slice(0, limit - 1)}…`;
+  const room = limit - 1;
+  // A space at index `room` means the first `room` characters end on a whole word.
+  const space = text.slice(0, room + 1).search(/\s\S*$/u);
+  const atWord = space > 0 ? text.slice(0, space).replace(TRAILING, '') : '';
+  const body = atWord.length > 0 ? atWord : text.slice(0, room).replace(TRAILING, '') || text.slice(0, room);
+  return `${body}…`;
+};
+
+// A failed view carries either one of the app's own reason codes (`reason`) or raw text
+// (`errorText`, or a `reason` that is not ours). Raw text is never shown; it is handed back as
+// `logText` so the panel can send it to the log once.
+const failedState = (view) => {
+  if (isKnownFailure(view.reason)) return { kind: 'failed', message: failureMessage(view.reason).text };
+  const raw = view.errorText || view.reason;
+  const { text, action } = failureMessage(raw);
+  return {
+    kind: 'failed',
+    message: text,
+    action,
+    logText: String(raw || 'Failed without error text').slice(0, LOG_TEXT_LIMIT),
+  };
 };
 
 const toRow = (item, collectedAt) => {
@@ -50,7 +89,10 @@ const snapshotBody = (view, verdictCounts, jiraOnly) => {
   const meter = SOURCES.map(({ id, name }) => {
     const entry = coverage[id] || { state: STATE.NOT_CHECKED, reason: 'error' };
     const canaryKey = ctx.canaryKeys ? ctx.canaryKeys[id] : undefined;
-    return { source: id, name, state: entry.state, label: sourceLabel(id, entry, { canaryKey }), time: snapshot.collectedAt };
+    const row = { source: id, name, state: entry.state, label: sourceLabel(id, entry, { canaryKey }), time: snapshot.collectedAt };
+    const caption = sourceCaption(id, entry);
+    if (caption) row.caption = caption;
+    return row;
   });
   const blindSpots = [];
   for (const { id, name } of SOURCES) {
@@ -79,21 +121,18 @@ const jiraOnlyNotice = (graphMode, ctx) => {
 /**
  * @param {object} view  what the panel's read call returns:
  *   {state: 'none'} | {state: 'summary', collectedAt} | {state: 'expired', collectedAt}
- *   | {state: 'snapshot', snapshot, rootChanged, ctx?} | {state: 'refused'} | {state: 'failed', errorText}
+ *   | {state: 'snapshot', snapshot, rootChanged, ctx?} | {state: 'refused'}
+ *   | {state: 'failed', reason?: string, errorText?: string}
  * @param {{verdictCounts: Function, graphMode?: 'on'|'off'|'absent', loading?: boolean}} options
  */
 export const panelState = (view, { verdictCounts, graphMode = 'on', loading = false } = {}) => {
   if (loading || !view) return { kind: 'loading' };
   switch (view.state) {
     case 'failed':
-      return {
-        kind: 'failed',
-        message: nextStep('S1', { state: STATE.NOT_CHECKED, reason: 'error', errorText: view.errorText }).text,
-        action: 'retry',
-      };
+      return failedState(view);
     case 'refused':
       // The caller cannot open the work item: nothing about it is shown, not even whether a map exists.
-      return { kind: 'refused' };
+      return { kind: 'refused', message: REFUSED_MESSAGE };
     case 'none':
       return { kind: 'none', action: 'map' };
     case 'summary':
@@ -111,6 +150,6 @@ export const panelState = (view, { verdictCounts, graphMode = 'on', loading = fa
       return { kind: 'own', ...snapshotBody(view, verdictCounts, false) };
     }
     default:
-      return { kind: 'failed', message: nextStep('S1', { state: STATE.NOT_CHECKED, reason: 'error' }).text, action: 'retry' };
+      return { kind: 'failed', message: failureMessage().text, action: failureMessage().action };
   }
 };
