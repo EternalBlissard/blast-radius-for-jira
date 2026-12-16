@@ -32,12 +32,13 @@ export const collectSource = async (request, sourceId, ari) => {
   return { status: items.length > 0 ? 'data' : 'empty', items, overCap: true };
 };
 
-// Re-read the canary item with one page of the same query; only its status counts.
+// Re-read the canary item with one page of the same query; only its status and null-edge count count.
 const readCanary = async (request, sourceId, canaryAri) => {
   const { query, field } = buildQuery(sourceId);
   const response = await request(query, { id: canaryAri, after: null });
-  const { status, errorText } = readGraphAnswer(response, field);
-  return errorText ? { status, errorText } : { status };
+  const { status, errorText, nullNodes } = readGraphAnswer(response, field);
+  const out = errorText ? { status, errorText } : { status };
+  return nullNodes ? { ...out, nullNodes } : out;
 };
 
 const proveEmpty = async (request, sourceId, canaries) => {
@@ -52,7 +53,8 @@ const proveEmpty = async (request, sourceId, canaries) => {
  * @param {(query: string, variables: object) => Promise<object>} request
  * @param {string} ari  work item ARI
  * @param {{S3?: string, S4?: string, S5?: string, notBrowsable?: string[]}} canaries  canaries the caller can browse
- * @returns {Promise<Record<string, {answer: object, canary?: {status: string, errorText?: string}}>>}  input for classifyRun
+ * @returns {Promise<Record<string, {answer: object, canary?: {status: string, errorText?: string,
+ *   nullNodes?: number}}>>}  input for classifyRun
  */
 export const collectGraph = async (request, ari, canaries = {}) => {
   const entries = await Promise.all(

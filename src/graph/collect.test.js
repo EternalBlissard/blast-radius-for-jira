@@ -174,3 +174,18 @@ test('null edges pass their count on (invented answer in the observed shape)', a
   const result = await collectSource(request, 'S4', ARI);
   assert.deepEqual(result, { status: 'error', items: [], overCap: false, errorText: 'null node', nullNodes: 1 });
 });
+
+test('a canary that lists links with null records keeps its count and proves the empty answer (invented answers)', async () => {
+  const { request } = recorder((query, variables, field) =>
+    variables.id === CANARY
+      ? {
+        errors: [{ message: 'null node', path: [field, 'edges', 0, 'node'], extensions: { classification: 'NullValueInNonNullableField' } }],
+        data: { [field]: { edges: [null], pageInfo: { hasNextPage: false } } },
+      }
+      : page(field, []),
+  );
+  const graph = await collectGraph(request, ARI, { S3: CANARY });
+  assert.deepEqual(graph.S3.canary, { status: 'error', errorText: 'null node', nullNodes: 1 });
+  const coverage = classifyRun({ graphMode: 'on', links: { status: 'ok', refusedCount: 0 }, remoteLinks: { status: 'ok' }, graph });
+  assert.deepEqual(coverage.S3, { state: 'Seen', reason: 'emptyCanaryLinks', canaryLinks: 1 });
+});

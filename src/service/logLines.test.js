@@ -34,7 +34,7 @@ const inventedSnapshot = () => ({
     S1: { state: 'notPermitted', reason: 'hiddenLinked' },
     S2: { state: 'seen', reason: 'answered' },
     S3: { state: 'notChecked', reason: 'error', errorText: 'x'.repeat(500), nullNodes: 2, title: 'leak' },
-    S4: { state: 'seen', reason: 'items' },
+    S4: { state: 'seen', reason: 'emptyCanaryLinks', canaryLinks: 1 },
     S5: { state: 'notChecked', reason: 'limit', errorText: 'Rate limited' },
   },
   items: [
@@ -58,6 +58,7 @@ test('mapImpactLine with an invented snapshot: no account, title or summary keys
   assert.equal(out.coverage.S3.errorText.length, 300);
   assert.equal(out.coverage.S3.nullNodes, 2);
   assert.deepEqual(out.coverage.S1, { state: 'notPermitted', reason: 'hiddenLinked' });
+  assert.deepEqual(out.coverage.S4, { state: 'seen', reason: 'emptyCanaryLinks', canaryLinks: 1 });
   assert.deepEqual(out.coverage.S5, { state: 'notChecked', reason: 'limit', errorText: 'Rate limited' });
 });
 

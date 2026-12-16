@@ -218,3 +218,15 @@ test('issue links caption: only S1 Seen has it, whatever the reason', () => {
   }
   for (const id of ['S2', 'S3', 'S4', 'S5']) assert.equal(sourceCaption(id, seen), null);
 });
+
+test('label for an empty answer whose canary lists links', () => {
+  const links = (canaryLinks) => ({ state: STATE.SEEN, reason: 'emptyCanaryLinks', canaryLinks });
+  const SUFFIX = ' · only what your access can open';
+  assert.equal(sourceLabel('S3', links(1), { canaryKey: 'PAY-3' }), `Nothing found. Source reachable (canary PAY-3 lists 1 pull request)${SUFFIX}`);
+  assert.equal(sourceLabel('S3', links(2), { canaryKey: 'PAY-3' }), `Nothing found. Source reachable (canary PAY-3 lists 2 pull requests)${SUFFIX}`);
+  assert.equal(sourceLabel('S3', links(1)), `Nothing found. Source reachable (canary lists 1 pull request)${SUFFIX}`);
+  assert.equal(sourceLabel('S4', links(1), { canaryKey: 'CAN-1' }), `Nothing found. Source reachable (canary CAN-1 lists 1 deployment)${SUFFIX}`);
+  assert.equal(sourceLabel('S4', links(3), { canaryKey: 'CAN-1' }), `Nothing found. Source reachable (canary CAN-1 lists 3 deployments)${SUFFIX}`);
+  assert.equal(sourceLabel('S5', links(2)), `Nothing found. Source reachable (canary lists 2 goals)${SUFFIX}`);
+  assert.equal(nextStep('S3', links(1), ctx), null);
+});

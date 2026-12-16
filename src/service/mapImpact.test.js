@@ -320,3 +320,38 @@ test('cleanGraph: keeps a null-node count on an error only, and only a bounded w
   const onData = cleanGraph({ S3: { answer: { status: 'data', items: [realPullRequest], nullNodes: 2 } } });
   assert.equal('nullNodes' in onData.S3.answer, false);
 });
+
+test('cleanGraph: a canary null-node count passes only on an error, as a bounded whole number (invented payload)', () => {
+  const empty = { status: 'empty', items: [] };
+  const canaries = { S3: 'ari:cloud:jira:CLOUD_ID:issue/10003' };
+  const canaryOf = (canary) => cleanGraph({ S3: { answer: empty, canary } }, canaries).S3.canary;
+  assert.deepEqual(canaryOf({ status: 'error', errorText: 'x', nullNodes: 1 }), { status: 'error', errorText: 'x', nullNodes: 1 });
+  for (const nullNodes of [0, -1, 1.5, '1', 1000, null]) {
+    assert.equal('nullNodes' in canaryOf({ status: 'error', nullNodes }), false, `nullNodes ${nullNodes}`);
+  }
+  assert.deepEqual(canaryOf({ status: 'limit', nullNodes: 1 }), { status: 'limit' });
+  assert.deepEqual(canaryOf({ status: 'data', nullNodes: 1 }), { status: 'data' });
+  assert.deepEqual(canaryOf({ status: 'empty', nullNodes: 1 }), { status: 'empty' });
+  const sent = { answer: empty, canary: { status: 'error', nullNodes: 1 } };
+  assert.deepEqual(cleanGraph({ S3: sent }, {}).S3.canary, { status: 'none' });
+  assert.deepEqual(cleanGraph({ S3: sent }, { ...canaries, notBrowsable: ['S3'] }).S3.canary, { status: 'cannotBrowse' });
+});
+
+test('mapImpact: a canary listing links with null records proves the empty answer and is stored (invented payload)', async () => {
+  const settings = { graph: 'on', canaries: { S3: { issueId: '10003', issueKey: 'CAN-1' } } };
+  const kv = memoryKv();
+  const graph = graphWith({
+    S3: { answer: { status: 'empty', items: [], overCap: false }, canary: { status: 'error', errorText: 'null node', nullNodes: 1 } },
+  });
+  const view = await mapImpact({
+    context: context({ cloudId: 'CLOUD_ID' }),
+    graph,
+    request: jira({ issues: { 10003: { status: 200, json: { id: '10003' } } } }).request,
+    kv,
+    now: NOW,
+    readSettings: async () => settings,
+  });
+  const expected = { state: 'Seen', reason: 'emptyCanaryLinks', canaryLinks: 1 };
+  assert.deepEqual(view.snapshot.coverage.S3, expected);
+  assert.deepEqual((await kv.get(snapshotKey('10001', 'ACCOUNT_ID'))).coverage.S3, expected);
+});

@@ -26,6 +26,10 @@ const isHttps = (value) => typeof value === 'string' && value.startsWith('https:
 
 const noAnswer = () => ({ status: 'error', items: [], overCap: false, errorText: NO_ANSWER });
 
+// Count of linked items the graph returned as null; only meaningful on an error.
+const cleanNullNodes = (status, nullNodes) =>
+  status === 'error' && Number.isInteger(nullNodes) && nullNodes > 0 && nullNodes <= NULL_NODES_MAX ? nullNodes : 0;
+
 const cleanAnswer = (answer) => {
   if (!isObject(answer) || !ANSWER_STATUSES.includes(answer.status) || !Array.isArray(answer.items)) return noAnswer();
   const failed = answer.status === 'error' || answer.status === 'limit';
@@ -38,11 +42,8 @@ const cleanAnswer = (answer) => {
     overCap: answer.overCap === true,
   };
   if (typeof answer.errorText === 'string') out.errorText = answer.errorText.slice(0, ERROR_TEXT_MAX);
-  // Count of linked items the graph returned as null; only meaningful on an error.
-  const { nullNodes } = answer;
-  if (answer.status === 'error' && Number.isInteger(nullNodes) && nullNodes > 0 && nullNodes <= NULL_NODES_MAX) {
-    out.nullNodes = nullNodes;
-  }
+  const nullNodes = cleanNullNodes(answer.status, answer.nullNodes);
+  if (nullNodes > 0) out.nullNodes = nullNodes;
   return out;
 };
 
@@ -58,6 +59,8 @@ const cleanCanary = (sent, sourceId, canaries) => {
   if (sent.status === 'data' || sent.status === 'empty') return { status: sent.status };
   const out = { status: sent.status };
   if (typeof sent.errorText === 'string') out.errorText = sent.errorText.slice(0, ERROR_TEXT_MAX);
+  const nullNodes = cleanNullNodes(sent.status, sent.nullNodes);
+  if (nullNodes > 0) out.nullNodes = nullNodes;
   return out;
 };
 
@@ -68,7 +71,7 @@ const cleanCanary = (sent, sourceId, canaries) => {
  * an empty answer never counts as proven.
  * @param {unknown} graph  payload value, untrusted
  * @param {{S3?: string, S4?: string, S5?: string, notBrowsable?: string[]}} [canaries]  from callerCanaries
- * @returns {Record<string, {answer: object, canary?: {status: string, errorText?: string}}>}
+ * @returns {Record<string, {answer: object, canary?: {status: string, errorText?: string, nullNodes?: number}}>}
  */
 export const cleanGraph = (graph, canaries = {}) => {
   const sent = isObject(graph) ? graph : {};

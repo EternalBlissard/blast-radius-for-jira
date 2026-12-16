@@ -152,3 +152,32 @@ test('null nodes keep the source Not checked and reach the coverage entry (inven
   assert.equal(result.nullNodes, 1);
   assert.match(result.errorText, /non null/);
 });
+
+test('a canary that lists links with null records proves an empty answer (invented answer)', () => {
+  const canary = { ...readGraphAnswer(nullEdges(PR, 1), PR) };
+  delete canary.items;
+  delete canary.hasNextPage;
+  const result = classifyRun(run({ graph: { S3: { answer: empty, canary }, S4: { answer: data }, S5: { answer: data } } })).S3;
+  assert.deepEqual(result, { state: STATE.SEEN, reason: 'emptyCanaryLinks', canaryLinks: 1 });
+  const two = classifyRun(run({ graph: { S3: { answer: empty, canary: { status: 'error', nullNodes: 2 } }, S4: { answer: data }, S5: { answer: data } } })).S3;
+  assert.equal(two.canaryLinks, 2);
+});
+
+test('canary error without null nodes stays canaryError; a limit canary never proves', () => {
+  const s3 = (canary) => classifyRun(run({ graph: { S3: { answer: empty, canary }, S4: { answer: data }, S5: { answer: data } } })).S3;
+  for (const nullNodes of [undefined, 0, -1, 1.5]) {
+    assert.deepEqual(s3({ status: 'error', errorText: 'boom', nullNodes }), { state: STATE.NOT_CHECKED, reason: 'canaryError', errorText: 'boom' });
+  }
+  const limited = s3({ status: 'limit', errorText: 'Rate limit', nullNodes: 1 });
+  assert.equal(limited.state, STATE.NOT_CHECKED);
+  assert.equal(limited.reason, 'limitElsewhere');
+});
+
+test('limitElsewhere still wins over a null-node canary', () => {
+  const graph = {
+    S3: { answer: { status: 'limit', items: [], errorText: 'Rate limit' } },
+    S4: { answer: empty, canary: { status: 'error', nullNodes: 1 } },
+    S5: { answer: data },
+  };
+  assert.deepEqual(classifyRun(run({ graph })).S4, { state: STATE.NOT_CHECKED, reason: 'limitElsewhere' });
+});

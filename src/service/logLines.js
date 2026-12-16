@@ -19,6 +19,7 @@ const coverageOf = (coverage) => {
     if (!source || typeof source !== 'object') continue;
     const entry = { state: source.state, reason: source.reason };
     if (Number.isInteger(source.nullNodes)) entry.nullNodes = source.nullNodes;
+    if (Number.isInteger(source.canaryLinks)) entry.canaryLinks = source.canaryLinks;
     if (typeof source.errorText === 'string') entry.errorText = cut(source.errorText);
     out[id] = entry;
   }

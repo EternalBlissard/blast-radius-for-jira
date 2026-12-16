@@ -5,12 +5,10 @@ import { callerOf, prepare, readView } from '../service/views.js';
 import { mapImpactLine, prepareLine, readViewLine } from '../service/logLines.js';
 import { mapImpact } from '../service/mapImpact.js';
 import { readSettings } from '../store/settings.js';
+import { defineAdminResolvers } from './admin.js';
 import { createDemoData } from './demo.js';
 
 const resolver = new Resolver();
-
-// Admin page placeholder from the template. Kept so the admin module still renders.
-resolver.define('getText', () => 'Blast Radius admin page (Coverage Doctor goes here).');
 
 // The map page in src-ui sends its results here; they go to the Forge logs in chunks.
 const logResult = (name, value) => {
@@ -77,6 +75,9 @@ resolver.define('mapImpact', async ({ context, payload }) =>
     }),
   ),
 );
+
+// Coverage Doctor: getSettings and saveSettings. Both refuse any module but the admin page.
+defineAdminResolvers(resolver, { request: jiraAsUser, kv: kvs });
 
 // Jira REST as the calling user with a method and a JSON body, for the demo data writes.
 // Needs scope write:jira-work, which the manifest does not declare yet (task 1.12).

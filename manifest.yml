@@ -19,13 +19,13 @@ modules:
       resolver:
         function: resolver
       render: native
-      title: blast-radius
+      title: Coverage Doctor
   function:
     - key: resolver
       handler: index.handler
 resources:
   - key: main
-    path: src/frontend/index.jsx
+    path: src/frontend/admin.jsx
   - key: panel
     path: src/frontend/panel.jsx
   - key: map
