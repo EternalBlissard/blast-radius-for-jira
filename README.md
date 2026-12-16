@@ -1,36 +1,101 @@
-# Forge Hello World
+# Blast Radius for Jira
 
-This project contains a Forge app written in Javascript that displays `Hello World!` in a Jira admin page. 
+## What it is
 
-See [developer.atlassian.com/platform/forge/](https://developer.atlassian.com/platform/forge) for documentation and tutorials explaining Forge.
+Blast Radius is a Forge app for Jira. A panel on a work item maps what is linked to it from five sources: issue links, remote links, pull requests, deployments and goals. It also says which of those sources it could not see, instead of showing an empty list that looks like "nothing there".
 
-## Requirements
+SCREENSHOT: (owner adds)
 
-See [Set up Forge](https://developer.atlassian.com/platform/forge/set-up-forge/) for instructions to get set up.
+## Install
 
-## Quick start
+INSTALL LINK: (owner adds)
 
-- Modify your app frontend by editing the `src/frontend/index.jsx` file.
+The app asks for these scopes (from `manifest.yml`; the same table is in `src/core/sources.js`):
 
-- Modify your app backend by editing the `src/resolvers/index.js` file to define resolver functions. See [Forge resolvers](https://developer.atlassian.com/platform/forge/runtime-reference/custom-ui-resolver/) for documentation on resolver functions.
+| Scope | Why |
+|---|---|
+| `read:jira-work` | Read issue links, remote links and work item details as the person mapping. |
+| `storage:app` | Store each person's map and the Coverage Doctor settings. |
+| `read:graph:issue:jira` | Ask the Teamwork Graph for the items linked to a work item. |
+| `read:graph:pull-request:external` | Read linked pull requests from the graph. |
+| `read:graph:deployment:external` | Read linked deployments from the graph. |
+| `read:graph:goal:atlassian` | Read linked goals from the graph. |
 
-- Build and deploy your app by running:
+WHO CAN INSTALL: (owner adds)
+
+## First run
+
+1. Open Jira settings, Apps, Coverage Doctor.
+2. Under Demo data, enter a project key and choose Create demo data. It creates a root work item, five linked work items (three blocked by the root, one of them done; one that blocks the root; one related) and a remote link on the root.
+3. Open the work item "Blast Radius demo: start here".
+4. In the Blast Radius panel, choose Map impact.
+
+Pull requests, deployments and goals come from connected tools; the demo data does not create them. Until a canary is set for a graph source in Coverage Doctor, an empty answer from that source reads Unknown.
+
+If the button fails, set up by hand:
+
+1. Create a work item with the title "Blast Radius demo: start here" in a project you can browse.
+2. Create other work items and link them to it (for example "blocks" and "is blocked by"). Add a remote link to the root.
+3. In Coverage Doctor, give each graph source (Pull requests, Deployments, Goals) one canary work item that has a linked item of that kind and that most users can open, then choose Save. The same page has a switch that turns the graph sources off.
+4. Open the root work item and choose Map impact.
+
+## Reading the meter
+
+Each source shows one of four states:
+
+- Seen: the source answered for you.
+- Not permitted: issue links only. Jira listed a link, then refused to let you read the linked work item. The item is drawn without its key or title.
+- Unknown: a graph source answered empty and nothing proves it could have answered: no canary is set, or you cannot open the canary.
+- Not checked: the call failed, was limited, was cut at a cap or was switched off, or the canary itself came back empty for you.
+
+When a graph source answers empty, the app reads the canary item for that source. If the canary answers with data, the source line reads:
+
+> Nothing found. Source reachable (canary {key} answered)
+
+If the graph lists the canary's link but returns the record empty, the line reads, for example:
+
+> Nothing found. Source reachable (canary {key} lists 1 pull request)
+
+Graph sources add " · only what your access can open" to a Seen line.
+
+The graph can also list a linked pull request or deployment and return its record empty. The source is then marked Not checked, with the step:
+
+> Jira knows 1 pull request is linked but did not return it.
+
+## Rovo
+
+TODO: Rovo agent is not built yet (task 1.11). Describe it here when it exists.
+
+## MCP tool
+
+TODO: MCP tool is not built yet (task 3.4). Describe it here when it exists.
+
+## Release view
+
+TODO: release view is not built yet (task 3.2b). Describe it here when it exists.
+
+## Privacy rules
+
+- Your map is yours. Another person who opens the item sees only: "Mapped at {time} by another person. Refresh as me".
+- Details expire after 24 hours. After that you see: "Mapped at {time}. Refresh".
+- Graph data is fetched in your browser, as you. The server side never calls the graph.
+- A person who cannot open a canary item never sees its key: "The check item for this source is not available to you. Ask a Jira admin".
+- Coverage Doctor settings can be read and changed from the admin page only.
+
+## Known limits
+
+- One hop only: items linked to the work item, not items linked to those.
+- Items you cannot open in connected tools do not appear and cannot be detected.
+- Jira can leave out a link to a work item you cannot open. The panel says so under a Seen issue-links source: "Links to items you cannot open are not shown by Jira."
+- A run reads at most 25 issue links, and at most 4 pages of 25 items per graph source. Past these caps the source is marked Not checked.
+- Rate-limit handling has been tested with invented responses only; no limited response from the real graph has been observed.
+
+## How it was built
+
+Forge modules: `jira:issuePanel` (two panels, titled "Blast Radius" and "Blast Radius map probe"; the second draws the map), `jira:adminPage` (Coverage Doctor) and one resolver `function`. Storage is Forge key-value storage. The Blast Radius panel and Coverage Doctor use UI Kit; the map panel is a Custom UI resource using Cytoscape, built with `npm run build:ui`.
+
+Run the tests with Node 22:
+
 ```
-forge deploy
+npm test
 ```
-
-- Install your app in an Atlassian site by running:
-```
-forge install
-```
-
-- Develop your app by running `forge tunnel` to proxy invocations locally:
-```
-forge tunnel
-```
-
-### Notes
-- Use the `forge deploy` command when you want to persist code changes.
-- Use the `forge install` command when you want to install the app on a new site.
-- Once the app is installed on a site, the site picks up the new app changes you deploy without needing to rerun the install command.
-
