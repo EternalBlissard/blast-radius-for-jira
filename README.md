@@ -89,6 +89,7 @@ TODO: release view is not built yet (task 3.2b). Describe it here when it exists
 - Jira can leave out a link to a work item you cannot open. The panel says so under a Seen issue-links source: "Links to items you cannot open are not shown by Jira."
 - A run reads at most 25 issue links, and at most 4 pages of 25 items per graph source. Past these caps the source is marked Not checked.
 - Rate-limit handling has been tested with invented responses only; no limited response from the real graph has been observed.
+- Deployment handling (source S4) was tested with invented data only; on the test site the graph listed one deployment but did not return its record.
 
 ## How it was built
 
