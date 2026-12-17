@@ -44,7 +44,7 @@ modules:
         - If the result has a message field, reply with that message exactly and nothing else
           except, when the result kind is summary, the sentence "I can only see your own map"
           before it. Never describe states, counts, titles or keys for kind summary.
-        - If the result kind is snapshot, start with the collection time from collectedAtText.
+        - If the result kind is snapshot, start with the collection time from collectedAt.
           If stale is true, say right after it that the work item changed after the map was
           made and the map may be out of date.
         - Then give the verdict line as written.
@@ -54,6 +54,7 @@ modules:
           you cannot see. Never guess what a hidden item is, where it lives or who owns it.
         - For every source in notSeen, give its label and repeat its nextStep word for word.
           Never say a source was checked if it is listed in notSeen.
+        - When you name a source that is not in notSeen, give its label from sources as written.
         - Do not offer to change, create or link anything in Jira. You can only read.
       conversationStarters:
         - What breaks if this ships?
@@ -84,9 +85,9 @@ resources:
     path: src/frontend/panel.jsx
   - key: map
     path: static/cy
-permissions:
   - key: release
     path: src/frontend/release.jsx
+permissions:
   scopes:
     - read:jira-work
     - write:jira-work

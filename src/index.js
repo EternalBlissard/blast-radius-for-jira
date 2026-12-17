@@ -1,2 +1,2 @@
 export { handler } from './resolvers';
-export { agentAction } from './agent/action.js';
+export { agentAction } from './agent/forge.js';
