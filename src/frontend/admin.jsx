@@ -5,6 +5,7 @@ import ForgeReconciler, {
   Inline,
   Label,
   Lozenge,
+  RadioGroup,
   SectionMessage,
   Spinner,
   Stack,
@@ -70,8 +71,15 @@ const SourceRow = ({ row, value, error, onChange }) => (
   </Stack>
 );
 
+const DEMO_SIZES = [
+  { name: 'demo-size', value: '5', label: '5 linked items' },
+  { name: 'demo-size', value: '12', label: '12 linked items' },
+  { name: 'demo-size', value: '40', label: '40 linked items (24 links and 16 web links)' },
+];
+
 const DemoData = () => {
   const [projectKey, setProjectKey] = useState('');
+  const [size, setSize] = useState('5');
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState(null);
 
@@ -79,7 +87,7 @@ const DemoData = () => {
     setBusy(true);
     setOutcome(null);
     try {
-      setOutcome(await invoke('createDemoData', { projectKey: projectKey.trim().toUpperCase() }));
+      setOutcome(await invoke('createDemoData', { projectKey: projectKey.trim().toUpperCase(), size: Number(size) }));
     } catch (error) {
       setOutcome({ errorText: 'Demo data could not be created. Try again.' });
     }
@@ -91,6 +99,8 @@ const DemoData = () => {
       <Heading size="small">Demo data</Heading>
       <Label labelFor="demo-project">Project key</Label>
       <Textfield id="demo-project" name="demo-project" value={projectKey} onChange={(event) => setProjectKey(event.target.value)} />
+      <Text>Size</Text>
+      <RadioGroup name="demo-size" options={DEMO_SIZES} value={size} onChange={(event) => setSize(event.target.value)} />
       <Inline>
         <Button isDisabled={busy || !projectKey.trim()} onClick={create}>
           Create demo data

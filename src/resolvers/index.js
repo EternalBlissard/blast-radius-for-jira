@@ -103,7 +103,7 @@ resolver.define('createDemoData', ({ context, payload }) => {
   if (!context || !context.extension || context.extension.type !== 'jira:adminPage') {
     return { rootKey: null, created: [], notes: [], errorText: 'Demo data can be created from the admin page only' };
   }
-  return createDemoData({ context, payload: { projectKey: payload && payload.projectKey }, request: jiraWriteAsUser });
+  return createDemoData({ context, payload: { projectKey: payload && payload.projectKey, size: payload && payload.size }, request: jiraWriteAsUser });
 });
 
 export const handler = resolver.getDefinitions();
