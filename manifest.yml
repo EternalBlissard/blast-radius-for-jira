@@ -20,6 +20,13 @@ modules:
         function: resolver
       render: native
       title: Coverage Doctor
+  jira:projectPage:
+    - key: blast-radius-release
+      resource: release
+      resolver:
+        function: resolver
+      render: native
+      title: Release view
   rovo:agent:
     - key: blast-radius-agent
       name: Blast Radius
@@ -78,6 +85,8 @@ resources:
   - key: map
     path: static/cy
 permissions:
+  - key: release
+    path: src/frontend/release.jsx
   scopes:
     - read:jira-work
     - write:jira-work
