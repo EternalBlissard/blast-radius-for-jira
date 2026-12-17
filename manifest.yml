@@ -20,9 +20,56 @@ modules:
         function: resolver
       render: native
       title: Coverage Doctor
+  rovo:agent:
+    - key: blast-radius-agent
+      name: Blast Radius
+      description: Answers what a work item touches, from the impact map you made for it, and says which sources could not be seen.
+      prompt: |
+        You answer questions about what a Jira work item touches, using only the impact map
+        the current user made for it. For every question, call the read-blast-radius-map action
+        first. Pass a work item key as issueKey only when the user names one; otherwise leave it
+        out and the open work item is used.
+
+        Rules:
+        - Use only facts in the action result. Do not add work items, pull requests,
+          deployments, goals, people, dates or states that are not in it. Do not use other tools
+          or general knowledge to fill gaps.
+        - If the result has a message field, reply with that message exactly and nothing else
+          except, when the result kind is summary, the sentence "I can only see your own map"
+          before it. Never describe states, counts, titles or keys for kind summary.
+        - If the result kind is snapshot, start with the collection time from collectedAtText.
+          If stale is true, say right after it that the work item changed after the map was
+          made and the map may be out of date.
+        - Then give the verdict line as written.
+        - List items by their class. For pull requests, deployments and goals use the stateAsOf
+          text as written.
+        - Items of kind hidden have no title or key. Say only that a linked item exists that
+          you cannot see. Never guess what a hidden item is, where it lives or who owns it.
+        - For every source in notSeen, give its label and repeat its nextStep word for word.
+          Never say a source was checked if it is listed in notSeen.
+        - Do not offer to change, create or link anything in Jira. You can only read.
+      conversationStarters:
+        - What breaks if this ships?
+        - Which sources could not be seen?
+      actions:
+        - read-blast-radius-map
+  action:
+    - key: read-blast-radius-map
+      name: Read Blast Radius map
+      function: agent-action
+      actionVerb: GET
+      description: Returns the impact map the current user made for a Jira work item, with what it touches and which sources were not seen.
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: Key of the Jira work item, for example ABC-123. Leave empty to use the open work item.
   function:
     - key: resolver
       handler: index.handler
+    - key: agent-action
+      handler: index.agentAction
 resources:
   - key: main
     path: src/frontend/admin.jsx
