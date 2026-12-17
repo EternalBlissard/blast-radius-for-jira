@@ -1,10 +1,11 @@
-import { readRoot } from '../jira/read.js';
+import { canBrowseIssue, readRoot } from '../jira/read.js';
+import { canariesFor } from '../store/settings.js';
 import { isRootChanged, readFor } from '../store/snapshots.js';
 
 // Read-side calls of the panel. Nothing here imports the Forge client: the resolver file passes in
 // `request` (Jira REST as the calling user) and `kv` (app storage), so tests replace both.
 
-/** Settings used until the Coverage Doctor page stores real ones: graph sources on, no canaries. */
+/** Settings used when the caller passes no reader: graph sources on, no canaries. */
 export const DEFAULT_SETTINGS = { graph: 'on', canaries: {} };
 export const readDefaultSettings = async () => DEFAULT_SETTINGS;
 
@@ -28,14 +29,35 @@ export const graphMode = (settings, graphAvailable) => {
 };
 
 /**
- * First call of a run. Tells the browser whether to collect graph sources and which canary items
- * it may re-read. Canaries stay empty until the settings store exists.
+ * Canary items of the settings that the calling user may re-read in the graph. Each canary is
+ * browse-checked through Jira as the user on every call: nothing is cached, and a canary the user
+ * cannot open is reported by source id only. With no cloud id in the context there is no way to
+ * name an item to the graph, so no canary is offered.
+ * @returns {Promise<{S3?: string, S4?: string, S5?: string, notBrowsable: string[]}>}
  */
-export const prepare = async ({ context, readSettings = readDefaultSettings, graphAvailable = true }) => {
+export const callerCanaries = async ({ context, request, settings }) => {
+  const cloudId = context && context.cloudId;
+  if (typeof cloudId !== 'string' || !cloudId || !request) return { notBrowsable: [] };
+  return canariesFor(settings, (canary) => canBrowseIssue(request, canary.issueId), cloudId);
+};
+
+/**
+ * First call of a run. Tells the browser whether to collect graph sources and which canary items
+ * it may re-read. `canaryKeys` holds the key of each canary the caller can browse, for the panel's
+ * wording; the key of a canary the caller cannot browse is never returned.
+ * @returns {Promise<{ok: false, reason: string} | {ok: true, graph: 'on'|'off'|'absent',
+ *   canaries: Record<string, string>, canaryKeys: Record<string, string>, notBrowsable: string[]}>}
+ */
+export const prepare = async ({ context, request, readSettings = readDefaultSettings, graphAvailable = true }) => {
   const { accountId } = callerOf(context);
   if (!accountId) return { ok: false, reason: 'noAccount' };
   const settings = await readSettings();
-  return { ok: true, graph: graphMode(settings, graphAvailable), canaries: {}, notBrowsable: [] };
+  const graph = graphMode(settings, graphAvailable);
+  if (graph !== 'on') return { ok: true, graph, canaries: {}, canaryKeys: {}, notBrowsable: [] };
+  const { notBrowsable, ...canaries } = await callerCanaries({ context, request, settings });
+  const canaryKeys = {};
+  for (const id of Object.keys(canaries)) canaryKeys[id] = settings.canaries[id].issueKey;
+  return { ok: true, graph, canaries, canaryKeys, notBrowsable };
 };
 
 /**

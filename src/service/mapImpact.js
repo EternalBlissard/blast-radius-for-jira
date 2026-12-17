@@ -3,7 +3,7 @@ import { classifyItem, latestByEnvironment } from '../core/impact.js';
 import { GRAPH_SOURCES, PAGE_SIZE } from '../core/sources.js';
 import { readLinked, readRemoteLinks, readRoot, toClassifierInput } from '../jira/read.js';
 import { saveSnapshot } from '../store/snapshots.js';
-import { callerOf, graphMode, readDefaultSettings } from './views.js';
+import { callerCanaries, callerOf, graphMode, readDefaultSettings } from './views.js';
 
 // Write-side call of the panel: one run for one work item and one user.
 // Nothing here imports the Forge client; `request` (Jira REST as the calling user) and `kv`
@@ -16,6 +16,7 @@ import { callerOf, graphMode, readDefaultSettings } from './views.js';
 const ERROR_TEXT_MAX = 300;
 const ANSWER_STATUSES = ['data', 'empty', 'error', 'limit'];
 const NO_ANSWER = 'No graph answer received';
+const NO_CANARY_ANSWER = 'No canary answer received';
 // A null-node error stops collection on the page it arrives, so one page bounds the count.
 const NULL_NODES_MAX = PAGE_SIZE;
 
@@ -24,6 +25,10 @@ const isText = (value) => typeof value === 'string' && value.length > 0;
 const isHttps = (value) => typeof value === 'string' && value.startsWith('https://');
 
 const noAnswer = () => ({ status: 'error', items: [], overCap: false, errorText: NO_ANSWER });
+
+// Count of linked items the graph returned as null; only meaningful on an error.
+const cleanNullNodes = (status, nullNodes) =>
+  status === 'error' && Number.isInteger(nullNodes) && nullNodes > 0 && nullNodes <= NULL_NODES_MAX ? nullNodes : 0;
 
 const cleanAnswer = (answer) => {
   if (!isObject(answer) || !ANSWER_STATUSES.includes(answer.status) || !Array.isArray(answer.items)) return noAnswer();
@@ -37,28 +42,43 @@ const cleanAnswer = (answer) => {
     overCap: answer.overCap === true,
   };
   if (typeof answer.errorText === 'string') out.errorText = answer.errorText.slice(0, ERROR_TEXT_MAX);
-  // Count of linked items the graph returned as null; only meaningful on an error.
-  const { nullNodes } = answer;
-  if (answer.status === 'error' && Number.isInteger(nullNodes) && nullNodes > 0 && nullNodes <= NULL_NODES_MAX) {
-    out.nullNodes = nullNodes;
-  }
+  const nullNodes = cleanNullNodes(answer.status, answer.nullNodes);
+  if (nullNodes > 0) out.nullNodes = nullNodes;
+  return out;
+};
+
+/**
+ * Proof for one empty answer. Which canary applies is decided here, from the settings and a browse
+ * check as the caller; the browser supplies only what the graph said when it re-read that canary.
+ * A result sent for a source with no canary, or with a canary the caller cannot browse, is ignored.
+ */
+const cleanCanary = (sent, sourceId, canaries) => {
+  if ((canaries.notBrowsable || []).includes(sourceId)) return { status: 'cannotBrowse' };
+  if (!isText(canaries[sourceId])) return { status: 'none' };
+  if (!isObject(sent) || !ANSWER_STATUSES.includes(sent.status)) return { status: 'error', errorText: NO_CANARY_ANSWER };
+  if (sent.status === 'data' || sent.status === 'empty') return { status: sent.status };
+  const out = { status: sent.status };
+  if (typeof sent.errorText === 'string') out.errorText = sent.errorText.slice(0, ERROR_TEXT_MAX);
+  const nullNodes = cleanNullNodes(sent.status, sent.nullNodes);
+  if (nullNodes > 0) out.nullNodes = nullNodes;
   return out;
 };
 
 /**
  * Bring the graph answers sent by the browser to the shape classifyRun expects.
  * A source with a missing or malformed answer becomes an error, so it reads as Not checked.
- * Canary results in the payload are discarded: until the server can check a canary itself, an
- * empty answer never counts as proven.
+ * An empty answer gets a canary result only for a source listed in `canaries`; with none passed,
+ * an empty answer never counts as proven.
  * @param {unknown} graph  payload value, untrusted
- * @returns {Record<string, {answer: object, canary?: {status: 'none'}}>}
+ * @param {{S3?: string, S4?: string, S5?: string, notBrowsable?: string[]}} [canaries]  from callerCanaries
+ * @returns {Record<string, {answer: object, canary?: {status: string, errorText?: string, nullNodes?: number}}>}
  */
-export const cleanGraph = (graph) => {
+export const cleanGraph = (graph, canaries = {}) => {
   const sent = isObject(graph) ? graph : {};
   const out = {};
   for (const { id } of GRAPH_SOURCES) {
     const answer = cleanAnswer(isObject(sent[id]) ? sent[id].answer : undefined);
-    out[id] = answer.status === 'empty' ? { answer, canary: { status: 'none' } } : { answer };
+    out[id] = answer.status === 'empty' ? { answer, canary: cleanCanary(sent[id].canary, id, canaries) } : { answer };
   }
   return out;
 };
@@ -140,8 +160,10 @@ export const mapImpact = async ({
   ]);
   const { links, remoteLinks } = toClassifierInput({ root, linked, remote });
 
-  const mode = graphMode(await readSettings(), graphAvailable);
-  const cleaned = mode === 'on' ? cleanGraph(graph) : {};
+  const settings = await readSettings();
+  const mode = graphMode(settings, graphAvailable);
+  // The canary browse checks run again here, as the caller: what prepare told the browser is not trusted.
+  const cleaned = mode === 'on' ? cleanGraph(graph, await callerCanaries({ context, request, settings })) : {};
   const coverage = classifyRun({ graphMode: mode, links, remoteLinks, graph: cleaned });
 
   const graphItems = [];

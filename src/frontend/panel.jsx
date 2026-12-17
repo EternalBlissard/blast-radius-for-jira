@@ -247,7 +247,9 @@ const App = () => {
             graph = await collectGraph(requestTeamworkGraph, ari, canaries);
           }
         }
-        setView(await invoke('mapImpact', { graph }));
+        const result = await invoke('mapImpact', { graph });
+        // Canary keys are kept for this view only; a stored map read later is worded without them.
+        setView(result && result.state === 'snapshot' ? { ...result, ctx: { canaryKeys: prepared.canaryKeys || {} } } : result);
       }
     } catch (error) {
       setView(failedView(error));

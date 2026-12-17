@@ -25,11 +25,58 @@ test('graphMode: on, off and absent', () => {
   assert.equal(graphMode({ graph: 'on' }, false), 'absent');
 });
 
-test('prepare returns the mode from settings and no canaries yet', async () => {
-  assert.deepEqual(await prepare({ context: context() }), { ok: true, graph: 'on', canaries: {}, notBrowsable: [] });
+test('prepare returns the mode from settings, and no canaries when none are set', async () => {
+  assert.deepEqual(await prepare({ context: context() }), { ok: true, graph: 'on', canaries: {}, canaryKeys: {}, notBrowsable: [] });
   const off = await prepare({ context: context(), readSettings: async () => ({ graph: 'off', canaries: {} }) });
   assert.equal(off.graph, 'off');
   assert.equal((await prepare({ context: context(), graphAvailable: false })).graph, 'absent');
+});
+
+const canarySettings = {
+  graph: 'on',
+  canaries: { S3: { issueId: '10003', issueKey: 'PAY-3' }, S4: { issueId: '10009', issueKey: 'SEC-9' }, S5: { issueId: '10003', issueKey: 'PAY-3' } },
+};
+// Jira stub: the caller can open item 10003 and is refused item 10009.
+const canaryJira = () => {
+  const paths = [];
+  const request = async (path) => {
+    paths.push(path);
+    return path.includes('/issue/10003?') ? { status: 200, json: { id: '10003' } } : { status: 404, json: {} };
+  };
+  return { request, paths };
+};
+
+test('prepare returns browsable canaries with their keys, and a refused canary by source id only', async () => {
+  const jira = canaryJira();
+  const result = await prepare({
+    context: { ...context(), cloudId: 'CLOUD_ID' },
+    request: jira.request,
+    readSettings: async () => canarySettings,
+  });
+  assert.deepEqual(result, {
+    ok: true,
+    graph: 'on',
+    canaries: { S3: 'ari:cloud:jira:CLOUD_ID:issue/10003', S5: 'ari:cloud:jira:CLOUD_ID:issue/10003' },
+    canaryKeys: { S3: 'PAY-3', S5: 'PAY-3' },
+    notBrowsable: ['S4'],
+  });
+  assert.equal(JSON.stringify(result).includes('SEC-9'), false);
+  assert.equal(JSON.stringify(result).includes('10009'), false);
+  // One browse check per distinct item.
+  assert.equal(jira.paths.length, 2);
+});
+
+test('prepare offers no canary when graph sources are off or the context has no cloud id', async () => {
+  const jira = canaryJira();
+  const off = await prepare({
+    context: { ...context(), cloudId: 'CLOUD_ID' },
+    request: jira.request,
+    readSettings: async () => ({ ...canarySettings, graph: 'off' }),
+  });
+  assert.deepEqual(off, { ok: true, graph: 'off', canaries: {}, canaryKeys: {}, notBrowsable: [] });
+  const noCloud = await prepare({ context: context(), request: jira.request, readSettings: async () => canarySettings });
+  assert.deepEqual(noCloud, { ok: true, graph: 'on', canaries: {}, canaryKeys: {}, notBrowsable: [] });
+  assert.equal(jira.paths.length, 0);
 });
 
 test('prepare refuses a call with no account in context', async () => {

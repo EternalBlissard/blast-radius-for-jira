@@ -40,11 +40,20 @@ export const verdictLine = (counts, coverage) => {
   return parts.join(' · ');
 };
 
+const canaryLinksText = (sourceId, n) => `${n} ${n === 1 ? SINGULAR[sourceId] : PLURAL[sourceId]}`;
+
+const seenBase = (sourceId, entry, canaryKey) => {
+  const canary = `canary ${canaryKey ? `${canaryKey} ` : ''}`;
+  if (entry.reason === 'emptyCanaryProof') return `Nothing found. Source reachable (${canary}answered)`;
+  if (entry.reason === 'emptyCanaryLinks' && Number.isInteger(entry.canaryLinks) && entry.canaryLinks > 0) {
+    return `Nothing found. Source reachable (${canary}lists ${canaryLinksText(sourceId, entry.canaryLinks)})`;
+  }
+  return 'Seen';
+};
+
 export const sourceLabel = (sourceId, entry, { canaryKey } = {}) => {
   if (entry.state === STATE.SEEN) {
-    const base = entry.reason === 'emptyCanaryProof'
-      ? `Nothing found. Source reachable (canary ${canaryKey} answered)`
-      : 'Seen';
+    const base = seenBase(sourceId, entry, canaryKey);
     return isGraph(sourceId) ? `${base} · only what your access can open` : base;
   }
   if (entry.state === STATE.NOT_PERMITTED) return 'Not permitted';

@@ -14,6 +14,37 @@ export const DEMO_ITEMS = [
   { title: 'Blast Radius demo: related to the root', link: 'relates' },
 ];
 
+// Larger sets for checking the map at more nodes. Counts are links seen from the root.
+// Issue links stay at or under LINK_CAP (25) so a run can still verify all of them; the rest of
+// the 40 are web links on the root.
+export const LARGER_SETS = {
+  12: { rootTitle: 'Blast Radius demo: 12 linked items', relates: 6, rootBlocks: 4, blocksRoot: 2, webLinks: 0 },
+  40: { rootTitle: 'Blast Radius demo: 40 linked items', relates: 16, rootBlocks: 6, blocksRoot: 2, webLinks: 16 },
+};
+export const SIZES = [5, 12, 40];
+export const CONCURRENCY = 6;
+export const BULK_LIMIT = 50;
+
+const LINK_WORDS = { relates: 'related to the root', rootBlocks: 'blocked by the root', blocksRoot: 'blocks the root' };
+
+/** Numbered items of a larger set, in creation order: relates, then root blocks, then blocks root. */
+export const largerItems = (size) => {
+  const set = LARGER_SETS[size];
+  const kinds = [
+    ...Array(set.relates).fill('relates'),
+    ...Array(set.rootBlocks).fill('rootBlocks'),
+    ...Array(set.blocksRoot).fill('blocksRoot'),
+  ];
+  return kinds.map((link, i) => ({ title: `Blast Radius demo: set of ${size}, item ${i + 1}, ${LINK_WORDS[link]}`, link }));
+};
+
+/** Web links on the root of a larger set: distinct titles and URLs. */
+export const largerWebLinks = (size) =>
+  Array.from({ length: LARGER_SETS[size].webLinks }, (_, i) => ({
+    url: `${DEMO_PAGE_URL}?page=${i + 1}`,
+    title: `Blast Radius demo page ${i + 1}`,
+  }));
+
 const PROJECT_KEY = /^[A-Z][A-Z0-9_]{0,254}$/;
 
 const describe = (status, json) => {
@@ -58,13 +89,14 @@ export const pickIssueType = (issueTypes) => {
   return standard.find((t) => sameName(t.name, 'task')) || standard[0];
 };
 
-const findExistingRoot = async (request, projectKey) => {
-  const jql = `project = "${projectKey}" AND summary ~ "\\"${ROOT_TITLE}\\""`;
+// The text search is fuzzy and the three root titles share a prefix, so only an exact title counts.
+const findExistingRoot = async (request, projectKey, rootTitle) => {
+  const jql = `project = "${projectKey}" AND summary ~ "\\"${rootTitle}\\""`;
   const path = `/rest/api/3/search/jql?jql=${encodeURIComponent(jql)}&fields=summary&maxResults=50`;
   const response = await call(request, path);
   if (!ok(response)) return { errorText: failureText('Search for an existing demo root', response) };
   const issues = (response.json && response.json.issues) || [];
-  const match = issues.find((i) => i.fields && i.fields.summary === ROOT_TITLE);
+  const match = issues.find((i) => i.fields && i.fields.summary === rootTitle);
   return { key: match && match.key };
 };
 
@@ -76,9 +108,70 @@ const linkBody = (type, fromKey, toKey) => ({
   outwardIssue: { key: toKey },
 });
 
+const bulkFailureText = (response, expected) => {
+  const errors = (response.json && Array.isArray(response.json.errors) && response.json.errors) || [];
+  const first = errors.find(Boolean);
+  if (first) {
+    const element = first.elementErrors || {};
+    const status = typeof first.status === 'number' ? first.status : response.status;
+    const where = typeof first.failedElementNumber === 'number' ? ` (item ${first.failedElementNumber + 1})` : '';
+    return `Creating the demo items failed${where}: ${describe(status, element)}`;
+  }
+  if (!ok(response)) return failureText('Creating the demo items', response);
+  const got = (response.json && Array.isArray(response.json.issues) && response.json.issues.length) || 0;
+  return `Creating the demo items failed: Jira returned ${got} of ${expected} items`;
+};
+
+// Runs `work` over `list` at most `size` at a time, chunk after chunk. Returns the first error text
+// in list order, or undefined; no later chunk starts after a failure.
+const inChunks = async (list, size, work) => {
+  for (let i = 0; i < list.length; i += size) {
+    const results = await Promise.all(list.slice(i, i + size).map(work));
+    const failed = results.find(Boolean);
+    if (failed) return failed;
+  }
+  return undefined;
+};
+
+const buildLargerSet = async ({ request, projectKey, issueType, size, rootKey, created, relates, blocks }) => {
+  const items = largerItems(size);
+  const made = [];
+  for (let i = 0; i < items.length; i += BULK_LIMIT) {
+    const slice = items.slice(i, i + BULK_LIMIT);
+    const response = await call(request, '/rest/api/3/issue/bulk', 'POST', {
+      issueUpdates: slice.map((item) => ({
+        fields: { project: { key: projectKey }, summary: item.title, issuetype: { id: issueType.id } },
+      })),
+    });
+    const issues = (response.json && Array.isArray(response.json.issues) && response.json.issues) || [];
+    const keys = issues.map((issue) => issue && issue.key).filter(Boolean);
+    created.push(...keys);
+    const errors = (response.json && Array.isArray(response.json.errors) && response.json.errors) || [];
+    if (!ok(response) || errors.length > 0 || keys.length !== slice.length) {
+      return bulkFailureText(response, slice.length);
+    }
+    slice.forEach((item, j) => made.push({ ...item, key: keys[j] }));
+  }
+
+  const linkError = await inChunks(made, CONCURRENCY, async (item) => {
+    const type = item.link === 'relates' ? relates.type : blocks.type;
+    const body = item.link === 'blocksRoot' ? linkBody(type, item.key, rootKey) : linkBody(type, rootKey, item.key);
+    const response = await call(request, '/rest/api/3/issueLink', 'POST', body);
+    return ok(response) ? undefined : failureText(`Linking ${rootKey} and ${item.key}`, response);
+  });
+  if (linkError) return linkError;
+
+  const path = `/rest/api/3/issue/${encodeURIComponent(rootKey)}/remotelink`;
+  return inChunks(largerWebLinks(size), CONCURRENCY, async (object) => {
+    const response = await call(request, path, 'POST', { object });
+    return ok(response) ? undefined : failureText(`Adding a remote link to ${rootKey}`, response);
+  });
+};
+
 /**
  * Create the demo set in one project as the calling user.
- * The account id is read from the resolver context only; the payload carries just the project key.
+ * The account id is read from the resolver context only; the payload carries the project key and
+ * the set size (5 when missing, or 12 or 40).
  * Stops at the first failed call and returns what was created so far with the error text.
  * @returns {Promise<{rootKey: string|null, created: string[], notes: string[], errorText?: string}>}
  */
@@ -91,8 +184,11 @@ export const createDemoData = async ({ context, payload, request }) => {
   if (!context || !context.accountId) return fail('No signed-in user in context');
   const projectKey = payload && typeof payload.projectKey === 'string' ? payload.projectKey.trim().toUpperCase() : '';
   if (!PROJECT_KEY.test(projectKey)) return fail('Pick a project key, for example DEMO');
+  const size = payload.size === undefined || payload.size === null ? 5 : payload.size;
+  if (!SIZES.includes(size)) return fail('Pick a size of 5, 12 or 40 linked items');
+  const rootTitle = size === 5 ? ROOT_TITLE : LARGER_SETS[size].rootTitle;
 
-  const existing = await findExistingRoot(request, projectKey);
+  const existing = await findExistingRoot(request, projectKey, rootTitle);
   if (existing.errorText) return fail(existing.errorText);
   if (existing.key) {
     rootKey = existing.key;
@@ -125,9 +221,14 @@ export const createDemoData = async ({ context, payload, request }) => {
     return { key: response.json.key };
   };
 
-  const root = await createItem(ROOT_TITLE);
+  const root = await createItem(rootTitle);
   if (root.errorText) return fail(root.errorText);
   rootKey = root.key;
+
+  if (size !== 5) {
+    const errorText = await buildLargerSet({ request, projectKey, issueType, size, rootKey, created, relates, blocks });
+    return errorText ? fail(errorText) : { rootKey, created, notes };
+  }
 
   const others = [];
   for (const item of DEMO_ITEMS) {

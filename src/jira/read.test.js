@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { STATE, classifyRun } from '../core/classify.js';
 import { LINK_CAP } from '../core/sources.js';
-import { readLinked, readProjectLead, readRemoteLinks, readRoot, toClassifierInput } from './read.js';
+import { canBrowseIssue, readLinked, readProjectLead, readRemoteLinks, readRoot, toClassifierInput } from './read.js';
 
 const probe = JSON.parse(readFileSync(new URL('../../fixtures/jira-links.json', import.meta.url))).value;
 
@@ -234,4 +234,18 @@ test('project lead display name, or null when unreadable (invented)', async () =
   assert.equal(await readProjectLead(ok, 'PAY'), 'Pat Lead');
   assert.equal(await readProjectLead(async () => ({ status: 404, json: {} }), 'PAY'), null);
   assert.equal(await readProjectLead(async () => ({ status: 200, json: { key: 'PAY' } }), 'PAY'), null);
+});
+
+test('canBrowseIssue: only a plain 200 counts as browsable (invented answers)', async () => {
+  const paths = [];
+  const ok = await canBrowseIssue(async (path) => {
+    paths.push(path);
+    return { status: 200, json: { id: '10003' } };
+  }, '10003');
+  assert.equal(ok, true);
+  assert.deepEqual(paths, ['/rest/api/3/issue/10003?fields=summary']);
+  for (const status of [401, 403, 404, 500]) {
+    assert.equal(await canBrowseIssue(async () => ({ status, json: {} }), '10003'), false);
+  }
+  assert.equal(await canBrowseIssue(async () => { throw new Error('network'); }, '10003'), false);
 });

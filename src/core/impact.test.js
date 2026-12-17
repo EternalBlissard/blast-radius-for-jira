@@ -65,8 +65,11 @@ test('merged or declined pull request: Context', () => {
   assert.equal(classifyItem(pullRequest('DECLINED')), CLASS.CONTEXT);
 });
 
+test('draft pull request: In flight', () => {
+  assert.equal(classifyItem(pullRequest('DRAFT')), CLASS.IN_FLIGHT);
+});
+
 test('pull request status with no agreed meaning: Unmapped status', () => {
-  assert.equal(classifyItem(pullRequest('DRAFT')), CLASS.UNMAPPED);
   assert.equal(classifyItem(pullRequest('UNKNOWN')), CLASS.UNMAPPED);
 });
 
@@ -150,4 +153,12 @@ test('verdictCounts counts only Affected work items, open pull requests and in-f
   ];
   assert.deepEqual(verdictCounts(items), { blockedWorkItems: 2, openPullRequests: 1, inFlightDeployments: 1 });
   assert.deepEqual(verdictCounts([]), { blockedWorkItems: 0, openPullRequests: 0, inFlightDeployments: 0 });
+});
+
+test('a draft pull request is counted in openPullRequests', () => {
+  const items = ['OPEN', 'DRAFT', 'MERGED', 'UNKNOWN'].map((status) => {
+    const item = pullRequest(status);
+    return { ...item, class: classifyItem(item) };
+  });
+  assert.equal(verdictCounts(items).openPullRequests, 2);
 });

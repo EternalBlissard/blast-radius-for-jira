@@ -90,6 +90,10 @@ const classifyGraphSource = ({ answer, canary }, anyLimit) => {
   if (proof === 'cannotBrowse') return { state: STATE.UNKNOWN, reason: 'canaryNotBrowsable' };
   if (proof === 'data') return seen('emptyCanaryProof');
   if (proof === 'empty') return notChecked('canaryBlind');
+  // The canary's links were listed but its records came back null: listing works for the caller.
+  if (proof === 'error' && Number.isInteger(canary.nullNodes) && canary.nullNodes > 0) {
+    return { ...seen('emptyCanaryLinks'), canaryLinks: canary.nullNodes };
+  }
   return notChecked('canaryError', canary.errorText);
 };
 
@@ -99,7 +103,8 @@ const classifyGraphSource = ({ answer, canary }, anyLimit) => {
  * @param {'on'|'off'|'absent'} run.graphMode  admin switch off, or the build without graph scopes
  * @param {{status: 'ok'|'error', overCap?: boolean, refusedCount?: number, errorText?: string}} run.links  S1
  * @param {{status: 'ok'|'error', overCap?: boolean, errorText?: string}} run.remoteLinks  S2
- * @param {Record<string, {answer: object, canary?: {status: string, errorText?: string}}>} run.graph  S3 to S5
+ * @param {Record<string, {answer: object, canary?: {status: string, errorText?: string, nullNodes?: number}}>} run.graph
+ *   S3 to S5
  */
 export const classifyRun = ({ graphMode, links, remoteLinks, graph }) => {
   const result = { S1: classifyLinks(links), S2: classifyRemoteLinks(remoteLinks) };
