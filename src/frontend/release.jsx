@@ -10,11 +10,40 @@ import ForgeReconciler, {
   Spinner,
   Stack,
   Text,
+  useProductContext,
 } from '@forge/react';
-import { invoke } from '@forge/bridge';
+import { invoke, requestTeamworkGraph } from '@forge/bridge';
+import { RATE_LIMITED_TEXT, graphLimited, runBatch, selectForBatch } from '../core/batch.js';
+import { collectGraph } from '../graph/collect.js';
 
 // Release view page. Counts and the verdict line come from the resolver; this file lays them out.
-// The map button is shown here and wired by the release batch.
+// The map button drives the release batch, one run per work item.
+
+const workItemAri = (cloudId, issueId) => (cloudId && issueId ? `ari:cloud:jira:${cloudId}:issue/${issueId}` : null);
+
+// One full run for one work item of the version, as the panel makes it: prepare, the graph read in
+// the browser when graph sources are on, then mapImpact. The resolvers check the item against the
+// page's project and the version and take the account from the platform. Resolves to the number of
+// graph calls made and whether any of them met a limit; throws when the run did not store a map.
+const runOneFor = (cloudId, versionId) => async (item) => {
+  const sent = { versionId, issueKey: item.key };
+  const prepared = await invoke('releasePrepare', sent);
+  if (!prepared || !prepared.ok) throw new Error((prepared && prepared.reason) || 'prepare');
+  let graph;
+  if (prepared.graph === 'on') {
+    const ari = workItemAri(cloudId, prepared.issueId);
+    if (ari) {
+      const canaries = { ...(prepared.canaries || {}), notBrowsable: prepared.notBrowsable || [] };
+      graph = await collectGraph(requestTeamworkGraph, ari, canaries);
+    }
+  }
+  const calls = graph ? graph.calls : 0;
+  const limited = graphLimited(graph);
+  const result = await invoke('releaseMapImpact', { ...sent, graph });
+  // A limited run still stores what it saw; the batch stops after it either way.
+  if (!limited && (!result || result.state !== 'snapshot')) throw new Error((result && (result.reason || result.state)) || 'mapImpact');
+  return { calls, limited };
+};
 
 const BUCKETS = [
   { id: 'mappedByYou', label: 'Mapped by you' },
@@ -22,8 +51,6 @@ const BUCKETS = [
   { id: 'mappedBySomeoneElse', label: 'Mapped by someone else' },
   { id: 'notMapped', label: 'Not mapped' },
 ];
-
-const MISSING = new Set(['stale', 'mappedBySomeoneElse', 'notMapped']);
 
 const failed = (text) => ({ ok: false, text });
 
@@ -58,8 +85,36 @@ const Counts = ({ buckets }) => (
   </Inline>
 );
 
-const ReleaseView = ({ view, onMapMissing }) => {
-  const missing = (view.items || []).filter((item) => MISSING.has(item.bucket));
+const BatchStatus = ({ batch }) => {
+  if (!batch) return null;
+  if (batch.running) {
+    return (
+      <Inline space="space.100" alignBlock="center">
+        <Spinner size="small" />
+        <Text>{`Mapped ${batch.done} of ${batch.total}`}</Text>
+      </Inline>
+    );
+  }
+  if (batch.reason === 'limited') {
+    return (
+      <SectionMessage appearance="warning">
+        <Text>{RATE_LIMITED_TEXT}</Text>
+      </SectionMessage>
+    );
+  }
+  if (batch.reason === 'failed') {
+    return (
+      <SectionMessage appearance="error">
+        <Text>{`Mapping stopped at ${batch.key} after ${batch.done} of ${batch.total}. Try again.`}</Text>
+      </SectionMessage>
+    );
+  }
+  return <Text>{`Mapped ${batch.done} of ${batch.total}`}</Text>;
+};
+
+const ReleaseView = ({ view, batch, onMapMissing }) => {
+  const missing = selectForBatch(view.items);
+  const running = Boolean(batch && batch.running);
   return (
     <Stack space="space.200">
       <Counts buckets={view.buckets} />
@@ -69,19 +124,26 @@ const ReleaseView = ({ view, onMapMissing }) => {
         <BucketList key={bucket.id} bucket={bucket} items={view.items} />
       ))}
       <Inline>
-        <Button appearance="primary" isDisabled={!onMapMissing || missing.length === 0} onClick={() => onMapMissing && onMapMissing(missing)}>
+        <Button
+          appearance="primary"
+          isDisabled={!onMapMissing || running || missing.length === 0}
+          onClick={() => onMapMissing && onMapMissing(missing)}
+        >
           Map missing items as me
         </Button>
       </Inline>
+      <BatchStatus batch={batch} />
     </Stack>
   );
 };
 
 const App = () => {
+  const context = useProductContext();
   const [versions, setVersions] = useState(null);
   const [versionId, setVersionId] = useState(null);
   const [view, setView] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [batch, setBatch] = useState(null);
 
   useEffect(() => {
     invoke('releaseVersions')
@@ -89,15 +151,35 @@ const App = () => {
       .catch(() => setVersions(failed('The versions of this project could not be read. Try again.')));
   }, []);
 
+  const loadView = (id) =>
+    invoke('releaseView', { versionId: id })
+      .then(setView)
+      .catch(() => setView(failed('The items of this version could not be read. Try again.')));
+
   useEffect(() => {
     if (!versionId) return;
     setLoading(true);
     setView(null);
-    invoke('releaseView', { versionId })
-      .then(setView)
-      .catch(() => setView(failed('The items of this version could not be read. Try again.')))
-      .finally(() => setLoading(false));
+    setBatch(null);
+    loadView(versionId).finally(() => setLoading(false));
   }, [versionId]);
+
+  // Runs the selected items in order; earlier runs keep what they stored when the batch stops.
+  const mapMissing = async (items) => {
+    setBatch({ running: true, done: 0, total: items.length });
+    let result;
+    try {
+      result = await runBatch({
+        items,
+        runOne: runOneFor(context && context.cloudId, versionId),
+        onProgress: ({ done, total }) => setBatch({ running: true, done, total }),
+      });
+    } catch {
+      result = { done: 0, total: items.length, reason: 'failed', key: items[0] && items[0].key };
+    }
+    setBatch({ running: false, done: result.done, total: result.total, reason: result.reason, key: result.key });
+    await loadView(versionId);
+  };
 
   if (!versions) return <Spinner />;
   if (!versions.ok) {
@@ -135,7 +217,7 @@ const App = () => {
           <Text>{view.text}</Text>
         </SectionMessage>
       ) : null}
-      {view && view.ok ? <ReleaseView view={view} /> : null}
+      {view && view.ok ? <ReleaseView view={view} batch={batch} onMapMissing={context ? mapMissing : null} /> : null}
     </Stack>
   );
 };

@@ -1,6 +1,9 @@
 import { aggregate, BUCKET } from '../core/buckets.js';
 import { verdictLine } from '../core/text.js';
 import { isRootChanged, readFor } from '../store/snapshots.js';
+import { mapImpactLine, prepareLine } from '../service/logLines.js';
+import { mapImpact } from '../service/mapImpact.js';
+import { prepare, readDefaultSettings } from '../service/views.js';
 
 // Release view: one fix version of the open project, as far as the caller has mapped it.
 // Nothing here imports the Forge client: `request` is Jira REST as the calling user and `kv` is app
@@ -14,6 +17,8 @@ export const PROJECT_PAGE_ONLY_TEXT = 'The release view can be opened from the p
 export const BAD_VERSION_TEXT = 'Pick a version of this project.';
 export const SEARCH_FAILED_TEXT = 'The items of this version could not be read. Try again.';
 export const VERSIONS_FAILED_TEXT = 'The versions of this project could not be read. Try again.';
+export const BAD_ITEM_TEXT = 'Pick a work item of this project.';
+export const ITEM_NOT_AVAILABLE_TEXT = 'This work item cannot be mapped from this version.';
 
 const PROJECT_KEY_PATTERN = /^[A-Z][A-Z0-9_]*$/;
 const NUMERIC_ID = /^\d+$/;
@@ -119,15 +124,105 @@ export const releaseView = async ({ context, payload, request, kv, now }) => {
   return { ok: true, versionId, total: found.length, more, ...result, verdictText: releaseVerdict(result) };
 };
 
+const ISSUE_KEY_PATTERN = /^([A-Z][A-Z0-9_]*)-[1-9][0-9]*$/;
+
+const itemSearchPath = (projectKey, versionId, issueKey) => {
+  const jql = `project = "${projectKey}" AND fixVersion = ${versionId} AND key = "${issueKey}"`;
+  return `/rest/api/3/search/jql?jql=${encodeURIComponent(jql)}&fields=updated&maxResults=1`;
+};
+
+/**
+ * The work item a batch run is for, checked as the caller: the call comes from the project page with a
+ * signed-in user, and one search as that user finds the item in the page's project and in the version.
+ * The id and key returned are the ones Jira gave back, never the ones sent by the browser. An item that
+ * does not exist, is outside the version or cannot be opened gives the same refusal.
+ * @param {{versionId?: unknown, issueKey?: unknown}} payload
+ * @returns {Promise<{ok: false, reason: string, text: string} | {ok: true, accountId: string, issueId: string, issueKey: string}>}
+ */
+export const releaseItem = async ({ context, payload, request }) => {
+  const projectKey = projectOf(context);
+  const accountId = context && context.accountId;
+  if (!projectKey || !accountId) return refuse('projectPageOnly', PROJECT_PAGE_ONLY_TEXT);
+  const versionId = payload && payload.versionId !== undefined ? String(payload.versionId) : '';
+  if (!NUMERIC_ID.test(versionId)) return refuse('badVersion', BAD_VERSION_TEXT);
+  const issueKey = payload && typeof payload.issueKey === 'string' ? payload.issueKey : '';
+  const match = ISSUE_KEY_PATTERN.exec(issueKey);
+  if (!match || match[1] !== projectKey) return refuse('badItem', BAD_ITEM_TEXT);
+
+  const response = await call(request, itemSearchPath(projectKey, versionId, issueKey));
+  const issues = response.status === 200 && response.json && Array.isArray(response.json.issues) ? response.json.issues : [];
+  const found = issues[0];
+  if (!found || !NUMERIC_ID.test(String(found.id)) || typeof found.key !== 'string' || !ISSUE_KEY_PATTERN.test(found.key)) {
+    return refuse('itemNotAvailable', ITEM_NOT_AVAILABLE_TEXT);
+  }
+  return { ok: true, accountId, issueId: String(found.id), issueKey: found.key };
+};
+
+// Context for the panel services: the account from the platform, the work item from the search.
+// Cloud id and site URL are the platform's too; the services need them for canaries and links.
+const serviceContext = (context, item) => {
+  const out = { accountId: item.accountId, extension: { issue: { id: item.issueId, key: item.issueKey } } };
+  if (typeof context.cloudId === 'string') out.cloudId = context.cloudId;
+  if (typeof context.siteUrl === 'string') out.siteUrl = context.siteUrl;
+  return out;
+};
+
+/**
+ * First call of one batch run: the panel's prepare, for a checked item of the version. Also returns the
+ * item's id and key, so the browser can name it to the graph.
+ */
+export const releasePrepare = async ({ context, payload, request, readSettings }) => {
+  const item = await releaseItem({ context, payload, request });
+  if (!item.ok) return item;
+  const prepared = await prepare({ context: serviceContext(context, item), request, readSettings });
+  return prepared && prepared.ok ? { ...prepared, issueId: item.issueId, issueKey: item.issueKey } : prepared;
+};
+
+/**
+ * Second call of one batch run: the panel's mapImpact, for a checked item of the version. Only the
+ * graph answers are taken from the payload; mapImpact cleans them.
+ */
+export const releaseMapImpact = async ({ context, payload, request, kv, now, readSettings }) => {
+  const item = await releaseItem({ context, payload, request });
+  if (!item.ok) return { state: 'failed', ...item };
+  return mapImpact({ context: serviceContext(context, item), graph: payload && payload.graph, request, kv, now, readSettings });
+};
+
+// One `BR|` line per call. A log line never changes the result and never throws.
+const logged = (log, buildLine, issueKey, result) => {
+  try {
+    log(buildLine({ issueKey: typeof issueKey === 'string' && ISSUE_KEY_PATTERN.test(issueKey) ? issueKey : undefined, result }));
+  } catch (error) {
+    // A log line is never worth a failed call.
+  }
+  return result;
+};
+
 /**
  * Register the release view calls on a Forge resolver.
  * @param {{define: Function}} resolver
- * @param {{request: Function, kv: object, now?: () => string}} deps
+ * @param {{request: Function, kv: object, now?: () => string, readSettings?: () => Promise<object>,
+ *   log?: (line: string) => void}} deps
  */
-export const defineReleaseResolvers = (resolver, { request, kv, now = () => new Date().toISOString() }) => {
-  // Identity and project come from the context; only the version id is taken from the payload.
+export const defineReleaseResolvers = (
+  resolver,
+  { request, kv, now = () => new Date().toISOString(), readSettings = readDefaultSettings, log = console.log },
+) => {
+  // Identity and project come from the context; only the version id, the item key and the graph
+  // answers are taken from the payload, and each is checked before use.
   resolver.define('releaseVersions', ({ context }) => releaseVersions({ context, request }));
   resolver.define('releaseView', ({ context, payload }) =>
     releaseView({ context, payload: { versionId: payload && payload.versionId }, request, kv, now: now() }),
   );
+  resolver.define('releasePrepare', async ({ context, payload }) => {
+    const sent = { versionId: payload && payload.versionId, issueKey: payload && payload.issueKey };
+    const result = await releasePrepare({ context, payload: sent, request, readSettings });
+    return logged(log, prepareLine, result.issueKey, result);
+  });
+  resolver.define('releaseMapImpact', async ({ context, payload }) => {
+    const sent = { versionId: payload && payload.versionId, issueKey: payload && payload.issueKey, graph: payload && payload.graph };
+    const result = await releaseMapImpact({ context, payload: sent, request, kv, now: now(), readSettings });
+    const issueKey = result && result.snapshot ? result.snapshot.issueKey : undefined;
+    return logged(log, mapImpactLine, issueKey, result);
+  });
 };
