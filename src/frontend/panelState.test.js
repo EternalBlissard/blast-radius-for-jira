@@ -152,7 +152,7 @@ test('own snapshot carries verdict, meter, groups and blind spots in screen orde
   assert.deepEqual(result.groups[2].rows[0], { kind: 'hidden', source: 'S1', id: 'h1' });
   assert.deepEqual(result.blindSpots, [{
     source: 'S4', name: 'Deployments', state: 'Not checked',
-    step: { text: 'Retry in 30 seconds.', action: 'retry' },
+    step: { text: 'Retry in 30 seconds', action: 'retry' },
   }]);
 });
 
@@ -245,10 +245,10 @@ test('issue links caption is absent in every other S1 state, next step unchanged
   const others = [
     [{ state: STATE.NOT_PERMITTED, reason: 'hiddenLinked' },
       { text: 'Ask Ada of project ABC whether ABC-1 affects their linked work', action: 'copy' }],
-    [{ state: STATE.NOT_CHECKED, reason: 'error' }, { text: 'Retry.', action: 'retry' }],
+    [{ state: STATE.NOT_CHECKED, reason: 'error' }, { text: 'Retry', action: 'retry' }],
     [{ state: STATE.NOT_CHECKED, reason: 'linkCap' },
       { text: "First 25 links verified. Open the work item's links in Jira to see the rest" }],
-    [{ state: STATE.UNKNOWN, reason: 'limit' }, { text: 'Retry.', action: 'retry' }],
+    [{ state: STATE.UNKNOWN, reason: 'limit' }, { text: 'Retry', action: 'retry' }],
   ];
   const ctx = { lead: 'Ada', projectKey: 'ABC', itemKey: 'ABC-1' };
   for (const [entry, step] of others) {
@@ -269,4 +269,49 @@ test('issue links caption is the same for snapshots that differ only in items (i
   const b = panelState(snapshotView(many), opts);
   assert.equal(a.meter[0].caption, S1_CAPTION);
   assert.deepEqual(a.meter, b.meter);
+});
+
+test('zero items with every source Seen says nothing found in 5 of 5 sources (invented view)', () => {
+  const result = panelState(snapshotView([]), opts);
+  assert.equal(result.verdict, 'Nothing found in 5 of 5 sources');
+  assert.deepEqual(result.groups, []);
+});
+
+test('zero items with one source Unknown says 1 source not seen, no groups (invented view)', () => {
+  const coverage = { ...allSeen, S4: { state: STATE.UNKNOWN, reason: 'error' } };
+  const result = panelState(snapshotView([], coverage), opts);
+  assert.equal(result.verdict, '1 source not seen');
+  assert.deepEqual(result.groups, []);
+});
+
+const rowOf = (item) => panelState(snapshotView([{ source: 'S3', class: 'Related', ...item }]), opts).groups[0].rows[0];
+
+test('row without key or title is named by its kind, never by its id (invented view)', () => {
+  const id = 'ari:cloud:jira:CLOUD_ID:pull-request/1';
+  assert.equal(rowOf({ kind: 'pullRequest', id }).name, 'Pull request');
+  assert.equal(rowOf({ kind: 'deployment', id }).name, 'Deployment');
+  assert.equal(rowOf({ kind: 'goal', id }).name, 'Goal');
+  assert.equal(rowOf({ kind: 'remoteLink', id }).name, 'Link');
+  assert.equal(rowOf({ kind: 'workItem', id, key: 'ABC-2' }).name, 'ABC-2');
+  assert.equal(rowOf({ kind: 'pullRequest', id, title: 'Fix it' }).name, 'Fix it');
+});
+
+test('an 81-character title is cut to 80 characters with an ellipsis in the row name (invented view)', () => {
+  const row = rowOf({ kind: 'pullRequest', id: 'x', title: 'a'.repeat(81) });
+  assert.equal(row.name.length, 80);
+  assert.equal(row.name.endsWith('…'), true);
+  assert.equal(row.title, row.name);
+});
+
+test('rows of a group are sorted by project and key number, rows without a key last (invented view)', () => {
+  const items = [
+    { source: 'S1', class: 'Related', kind: 'workItem', id: 'a', key: 'PAY-10' },
+    { source: 'S3', class: 'Related', kind: 'pullRequest', id: 'b', title: 'Fix rounding' },
+    { source: 'S1', class: 'Related', kind: 'workItem', id: 'c', key: 'PAY-2' },
+    { source: 'S1', class: 'Related', kind: 'workItem', id: 'd', key: 'OPS-30' },
+    { source: 'S3', class: 'Related', kind: 'deployment', id: 'e' },
+    { source: 'S1', class: 'Related', kind: 'workItem', id: 'f', key: 'PAY-3' },
+  ];
+  const rows = panelState(snapshotView(items), opts).groups[0].rows;
+  assert.deepEqual(rows.map((row) => row.id), ['d', 'c', 'f', 'a', 'b', 'e']);
 });

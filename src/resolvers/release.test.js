@@ -6,6 +6,7 @@ import { saveSnapshot, snapshotKey, summaryKey } from '../store/snapshots.js';
 import {
   BAD_ITEM_TEXT,
   BAD_VERSION_TEXT,
+  EMPTY_VERSION_TEXT,
   ITEM_NOT_AVAILABLE_TEXT,
   PROJECT_PAGE_ONLY_TEXT,
   SEARCH_FAILED_TEXT,
@@ -169,6 +170,15 @@ test('releaseView counts fresh maps with nothing found by number of maps (invent
   const jira = fakeSearch(200, { issues: [issue(1), issue(2)] });
   const result = await releaseView({ context: PAGE, payload: { versionId: '5' }, request: jira.request, kv, now: NOW });
   assert.equal(result.verdictText, 'Nothing found in your 1 fresh map');
+});
+
+test('releaseView says so when the version has no work items (invented data)', async () => {
+  const jira = fakeSearch(200, { issues: [] });
+  const result = await releaseView({ context: PAGE, payload: { versionId: '5' }, request: jira.request, kv: memoryKv(), now: NOW });
+  assert.equal(result.ok, true);
+  assert.equal(result.total, 0);
+  assert.equal(result.verdictText, EMPTY_VERSION_TEXT);
+  assert.equal(EMPTY_VERSION_TEXT, 'This version has no work items.');
 });
 
 test('releaseVersions lists unreleased versions first and drops archived ones (invented data)', async () => {

@@ -57,11 +57,15 @@ const failedState = (view) => {
   };
 };
 
+const KIND_NOUN = { pullRequest: 'Pull request', deployment: 'Deployment', goal: 'Goal', remoteLink: 'Link' };
+
 const toRow = (item, collectedAt) => {
   if (item.kind === 'hidden') return { kind: 'hidden', source: item.source, id: item.id };
   const row = { kind: item.kind, source: item.source, id: item.id };
   if (item.key) row.key = item.key;
   if (item.title) row.title = truncate(item.title);
+  // What to call the row: key, then the cut title, then the kind noun. Never the id.
+  row.name = item.key || row.title || KIND_NOUN[item.kind] || 'Work item';
   if (item.url) row.url = item.url;
   if (item.link) row.phrase = item.link.phrase;
   if (item.environment) row.environment = item.environment;
@@ -70,9 +74,24 @@ const toRow = (item, collectedAt) => {
   return row;
 };
 
+// Splits "PAY-12" into project and number, so PAY-2 comes before PAY-10. Null without a work item key.
+const keyParts = (key) => {
+  const match = typeof key === 'string' ? /^(.+)-(\d+)$/.exec(key) : null;
+  return match ? { project: match[1], number: Number(match[2]) } : null;
+};
+
+// Rows with a key come first, by project and then by key number; the rest keep the order they came in.
+const byKey = (a, b) => {
+  const left = keyParts(a.key);
+  const right = keyParts(b.key);
+  if (!left || !right) return (left ? 0 : 1) - (right ? 0 : 1);
+  if (left.project !== right.project) return left.project < right.project ? -1 : 1;
+  return left.number - right.number;
+};
+
 const groupItems = (items, collectedAt) =>
   GROUPS.map((label) => {
-    const rows = items.filter((item) => item.class === label).map((item) => toRow(item, collectedAt));
+    const rows = items.filter((item) => item.class === label).map((item) => toRow(item, collectedAt)).sort(byKey);
     return { label, rows, collapsed: rows.length > GROUP_LIMIT };
   }).filter((group) => group.rows.length > 0);
 

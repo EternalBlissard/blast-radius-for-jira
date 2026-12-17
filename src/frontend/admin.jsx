@@ -173,7 +173,6 @@ const App = () => {
 
   return (
     <Stack space="space.300">
-      <Heading size="large">Coverage Doctor</Heading>
       <Text>
         Each graph source needs one canary work item that most users can open. When a source answers empty, the
         canary shows whether the person mapping can see that source at all.

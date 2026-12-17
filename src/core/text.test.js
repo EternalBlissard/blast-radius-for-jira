@@ -10,6 +10,8 @@ import {
   stateAsOf,
   mappedByOther,
   expired,
+  expiredElsewhere,
+  mappedByOtherElsewhere,
   failureMessage,
   isKnownFailure,
   REFUSED_MESSAGE,
@@ -76,7 +78,7 @@ test('next step: S1 hiddenLinked without lead', () => {
 
 test('next step: S1 and S2 error is a plain retry', () => {
   for (const id of ['S1', 'S2']) {
-    assert.deepEqual(nextStep(id, nc('error', { errorText: 'boom' }), ctx), { text: 'Retry.', action: 'retry' });
+    assert.deepEqual(nextStep(id, nc('error', { errorText: 'boom' }), ctx), { text: 'Retry', action: 'retry' });
   }
 });
 
@@ -97,9 +99,9 @@ test('no step ever returns raw error text (invented error)', () => {
 
 test('null nodes: one item, each graph source', () => {
   const expected = {
-    S3: 'Jira knows 1 pull request is linked but did not return it.',
-    S4: 'Jira knows 1 deployment is linked but did not return it.',
-    S5: 'Jira knows 1 goal is linked but did not return it.',
+    S3: 'Jira knows 1 pull request is linked but did not return it',
+    S4: 'Jira knows 1 deployment is linked but did not return it',
+    S5: 'Jira knows 1 goal is linked but did not return it',
   };
   for (const [id, text] of Object.entries(expected)) {
     assert.deepEqual(nextStep(id, nc('error', { errorText: RAW, nullNodes: 1 }), ctx), { text, action: 'retry' });
@@ -108,9 +110,9 @@ test('null nodes: one item, each graph source', () => {
 
 test('null nodes: more than one item, each graph source', () => {
   const expected = {
-    S3: 'Jira knows 2 pull requests are linked but did not return them.',
-    S4: 'Jira knows 3 deployments are linked but did not return them.',
-    S5: 'Jira knows 4 goals are linked but did not return them.',
+    S3: 'Jira knows 2 pull requests are linked but did not return them',
+    S4: 'Jira knows 3 deployments are linked but did not return them',
+    S5: 'Jira knows 4 goals are linked but did not return them',
   };
   const counts = { S3: 2, S4: 3, S5: 4 };
   for (const [id, text] of Object.entries(expected)) {
@@ -119,10 +121,10 @@ test('null nodes: more than one item, each graph source', () => {
 });
 
 test('null nodes count only for a graph error, and only as a positive whole number', () => {
-  assert.equal(nextStep('S3', nc('limit', { nullNodes: 1 }), ctx).text, 'Retry in 30 seconds.');
-  assert.equal(nextStep('S1', nc('error', { nullNodes: 1 }), ctx).text, 'Retry.');
+  assert.equal(nextStep('S3', nc('limit', { nullNodes: 1 }), ctx).text, 'Retry in 30 seconds');
+  assert.equal(nextStep('S1', nc('error', { nullNodes: 1 }), ctx).text, 'Retry');
   for (const nullNodes of [0, -1, 1.5, '2']) {
-    assert.equal(nextStep('S3', nc('error', { nullNodes }), ctx).text, 'Retry in 30 seconds.');
+    assert.equal(nextStep('S3', nc('error', { nullNodes }), ctx).text, 'Retry in 30 seconds');
   }
 });
 
@@ -156,7 +158,7 @@ test('next step: canary read came back empty', () => {
 
 test('next step: graph error, limit and canary error retry in 30 seconds', () => {
   for (const reason of ['error', 'limit', 'canaryError']) {
-    assert.deepEqual(nextStep('S3', nc(reason, { errorText: 'boom' }), ctx), { text: 'Retry in 30 seconds.', action: 'retry' });
+    assert.deepEqual(nextStep('S3', nc(reason, { errorText: 'boom' }), ctx), { text: 'Retry in 30 seconds', action: 'retry' });
   }
 });
 
@@ -229,4 +231,17 @@ test('label for an empty answer whose canary lists links', () => {
   assert.equal(sourceLabel('S4', links(3), { canaryKey: 'CAN-1' }), `Nothing found. Source reachable (canary CAN-1 lists 3 deployments)${SUFFIX}`);
   assert.equal(sourceLabel('S5', links(2)), `Nothing found. Source reachable (canary lists 2 goals)${SUFFIX}`);
   assert.equal(nextStep('S3', links(1), ctx), null);
+});
+
+test('admin wording for expired and other-person maps names where to press the button', () => {
+  const t = '2026-12-08T10:30:00.000Z';
+  assert.equal(expiredElsewhere(t), 'Mapped at 2026-12-08 10:30 UTC. Too old to show. Open the item and press Refresh.');
+  assert.equal(
+    mappedByOtherElsewhere(t),
+    'Mapped at 2026-12-08 10:30 UTC by another person. Open the item and press Map impact.',
+  );
+  for (const text of [expiredElsewhere(t), mappedByOtherElsewhere(t)]) {
+    assert.doesNotMatch(text, /Refresh as me/);
+    assert.doesNotMatch(text, /Refresh$/);
+  }
 });

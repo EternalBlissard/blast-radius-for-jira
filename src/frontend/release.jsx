@@ -197,7 +197,6 @@ const App = () => {
 
   return (
     <Stack space="space.300">
-      <Heading size="large">Release view</Heading>
       {options.length === 0 ? (
         <Text>This project has no versions.</Text>
       ) : (

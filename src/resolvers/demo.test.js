@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CONCURRENCY, DEMO_ITEMS, DEMO_PAGE_URL, LARGER_SETS, ROOT_TITLE, createDemoData } from './demo.js';
+import { CONCURRENCY, DEMO_FAILED_TEXT, DEMO_ITEMS, DEMO_PAGE_URL, LARGER_SETS, ROOT_TITLE, createDemoData } from './demo.js';
 
 // All Jira answers below are invented, shaped after the public REST documentation.
 
@@ -166,11 +166,13 @@ test('invented site where the root already exists: returns its key and creates n
 
 test('invented failure on the fourth create: stops, returns the three created keys and the error', async () => {
   const jira = fakeJira({ failCreateAfter: 3 });
-  const result = await createDemoData({ context: CONTEXT, payload: { projectKey: 'DEMO' }, request: jira.request });
+  const logged = [];
+  const result = await createDemoData({ context: CONTEXT, payload: { projectKey: 'DEMO' }, request: jira.request, log: (line) => logged.push(line) });
 
   assert.equal(result.rootKey, 'DEMO-1');
   assert.deepEqual(result.created, ['DEMO-1', 'DEMO-2', 'DEMO-3']);
-  assert.match(result.errorText, /HTTP 400: Invented failure/);
+  assert.equal(result.errorText, DEMO_FAILED_TEXT);
+  assert.match(logged[0], /HTTP 400: Invented failure/);
   assert.equal(jira.calls.filter((c) => step(c) === 'POST /rest/api/3/issue').length, 4);
   assert.equal(jira.calls.at(-1).path, '/rest/api/3/issue');
 });
@@ -189,9 +191,12 @@ test('a thrown request becomes error text, not an exception', async () => {
   const request = async () => {
     throw new Error('Invented timeout');
   };
-  const result = await createDemoData({ context: CONTEXT, payload: { projectKey: 'DEMO' }, request });
+  const logged = [];
+  const result = await createDemoData({ context: CONTEXT, payload: { projectKey: 'DEMO' }, request, log: (line) => logged.push(line) });
   assert.deepEqual(result.created, []);
-  assert.match(result.errorText, /Invented timeout/);
+  assert.equal(result.errorText, DEMO_FAILED_TEXT);
+  assert.ok(!result.errorText.includes('Invented timeout'));
+  assert.match(logged[0], /Invented timeout/);
 });
 
 test('no account in context or a bad project key: no call is made', async () => {
@@ -203,7 +208,8 @@ test('no account in context or a bad project key: no call is made', async () => 
   assert.equal(jira.calls.length, 0);
 });
 
-const run = (jira, payload) => createDemoData({ context: CONTEXT, payload: { projectKey: 'DEMO', ...payload }, request: jira.request });
+const run = (jira, payload, log = () => {}) =>
+  createDemoData({ context: CONTEXT, payload: { projectKey: 'DEMO', ...payload }, request: jira.request, log });
 const linksOf = (calls) =>
   calls.filter((c) => step(c) === 'POST /rest/api/3/issueLink').map((c) => [c.body.type.id, c.body.inwardIssue.key, c.body.outwardIssue.key]);
 const keys = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => `DEMO-${from + i}`);
@@ -318,18 +324,22 @@ test('invented site: roots of other sizes in the search answer do not block crea
 
 test('invented bulk answer with one failed item: stops before linking and reports the created keys', async () => {
   const jira = fakeJira({ bulkFailAt: 5 });
-  const result = await run(jira, { size: 12 });
+  const logged = [];
+  const result = await run(jira, { size: 12 }, (line) => logged.push(line));
   assert.equal(result.rootKey, 'DEMO-1');
   assert.deepEqual(result.created, keys(1, 12));
-  assert.match(result.errorText, /item 6.*HTTP 400: Invented bulk failure/);
+  assert.equal(result.errorText, DEMO_FAILED_TEXT);
+  assert.match(logged[0], /item 6.*HTTP 400: Invented bulk failure/);
   assert.equal(jira.calls.at(-1).path, '/rest/api/3/issue/bulk');
 });
 
 test('invented link failure in a size 40 run: no later chunk starts and the error is reported', async () => {
   const jira = fakeJira({ failLinkTo: 'DEMO-4' });
-  const result = await run(jira, { size: 40 });
+  const logged = [];
+  const result = await run(jira, { size: 40 }, (line) => logged.push(line));
   assert.deepEqual(result.created, keys(1, 25));
-  assert.match(result.errorText, /Linking DEMO-1 and DEMO-4 failed: HTTP 404: Invented link failure/);
+  assert.equal(result.errorText, DEMO_FAILED_TEXT);
+  assert.match(logged[0], /Linking DEMO-1 and DEMO-4 failed: HTTP 404: Invented link failure/);
   assert.equal(linksOf(jira.calls).length, CONCURRENCY);
   assert.ok(!jira.calls.some((c) => c.path.endsWith('/remotelink')));
 });

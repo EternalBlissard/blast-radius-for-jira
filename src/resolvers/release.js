@@ -17,6 +17,7 @@ export const PROJECT_PAGE_ONLY_TEXT = 'The release view can be opened from the p
 export const BAD_VERSION_TEXT = 'Pick a version of this project.';
 export const SEARCH_FAILED_TEXT = 'The items of this version could not be read. Try again.';
 export const VERSIONS_FAILED_TEXT = 'The versions of this project could not be read. Try again.';
+export const EMPTY_VERSION_TEXT = 'This version has no work items.';
 export const BAD_ITEM_TEXT = 'Pick a work item of this project.';
 export const ITEM_NOT_AVAILABLE_TEXT = 'This work item cannot be mapped from this version.';
 
@@ -121,7 +122,8 @@ export const releaseView = async ({ context, payload, request, kv, now }) => {
     }),
   );
   const result = aggregate(entries);
-  return { ok: true, versionId, total: found.length, more, ...result, verdictText: releaseVerdict(result) };
+  const verdictText = found.length === 0 ? EMPTY_VERSION_TEXT : releaseVerdict(result);
+  return { ok: true, versionId, total: found.length, more, ...result, verdictText };
 };
 
 const ISSUE_KEY_PATTERN = /^([A-Z][A-Z0-9_]*)-[1-9][0-9]*$/;

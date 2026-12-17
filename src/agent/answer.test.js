@@ -51,7 +51,7 @@ test('invented: snapshot answer has time, staleness, verdict, labels, next steps
     answer.notSeen.map((s) => [s.source, s.label, s.nextStep]),
     [
       ['S1', 'Not permitted', 'Ask a Jira admin who owns project BR'],
-      ['S5', 'Not checked', 'Retry in 30 seconds.'],
+      ['S5', 'Not checked', 'Retry in 30 seconds'],
     ],
   );
 });

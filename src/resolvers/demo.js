@@ -64,6 +64,8 @@ const call = async (request, path, method = 'GET', body) => {
   }
 };
 
+export const DEMO_FAILED_TEXT = 'Demo data could not be created. Try again.';
+
 const ok = (response) => typeof response.status === 'number' && response.status >= 200 && response.status < 300;
 const failureText = (what, response) => `${what} failed: ${response.errorText || describe(response.status, response.json)}`;
 
@@ -172,14 +174,20 @@ const buildLargerSet = async ({ request, projectKey, issueType, size, rootKey, c
  * Create the demo set in one project as the calling user.
  * The account id is read from the resolver context only; the payload carries the project key and
  * the set size (5 when missing, or 12 or 40).
- * Stops at the first failed call and returns what was created so far with the error text.
+ * Stops at the first failed call and returns what was created so far with one fixed sentence;
+ * the raw failure text is logged and never returned.
  * @returns {Promise<{rootKey: string|null, created: string[], notes: string[], errorText?: string}>}
  */
-export const createDemoData = async ({ context, payload, request }) => {
+export const createDemoData = async ({ context, payload, request, log = console.error }) => {
   const created = [];
   const notes = [];
   let rootKey = null;
   const fail = (errorText) => ({ rootKey, created, notes, errorText });
+  // A failed Jira call: its raw text goes to the Forge log, the page gets the app's own sentence.
+  const stop = (rawText) => {
+    log(`demo data failed: ${rawText}`);
+    return fail(DEMO_FAILED_TEXT);
+  };
 
   if (!context || !context.accountId) return fail('No signed-in user in context');
   const projectKey = payload && typeof payload.projectKey === 'string' ? payload.projectKey.trim().toUpperCase() : '';
@@ -189,7 +197,7 @@ export const createDemoData = async ({ context, payload, request }) => {
   const rootTitle = size === 5 ? ROOT_TITLE : LARGER_SETS[size].rootTitle;
 
   const existing = await findExistingRoot(request, projectKey, rootTitle);
-  if (existing.errorText) return fail(existing.errorText);
+  if (existing.errorText) return stop(existing.errorText);
   if (existing.key) {
     rootKey = existing.key;
     notes.push(`Demo data already exists in ${projectKey}; nothing was created. Open ${existing.key}.`);
@@ -197,12 +205,12 @@ export const createDemoData = async ({ context, payload, request }) => {
   }
 
   const project = await call(request, `/rest/api/3/project/${encodeURIComponent(projectKey)}`);
-  if (!ok(project)) return fail(failureText(`Reading project ${projectKey}`, project));
+  if (!ok(project)) return stop(failureText(`Reading project ${projectKey}`, project));
   const issueType = pickIssueType((project.json && project.json.issueTypes) || []);
   if (!issueType) return fail(`Project ${projectKey} has no issue type for new work items`);
 
   const typesResponse = await call(request, '/rest/api/3/issueLinkType');
-  if (!ok(typesResponse)) return fail(failureText('Reading link types', typesResponse));
+  if (!ok(typesResponse)) return stop(failureText('Reading link types', typesResponse));
   const types = (typesResponse.json && typesResponse.json.issueLinkTypes) || [];
   const blocks = pickLinkType(types, 'blocks');
   if (!blocks.type) return fail('This site has no issue link types');
@@ -222,18 +230,18 @@ export const createDemoData = async ({ context, payload, request }) => {
   };
 
   const root = await createItem(rootTitle);
-  if (root.errorText) return fail(root.errorText);
+  if (root.errorText) return stop(root.errorText);
   rootKey = root.key;
 
   if (size !== 5) {
     const errorText = await buildLargerSet({ request, projectKey, issueType, size, rootKey, created, relates, blocks });
-    return errorText ? fail(errorText) : { rootKey, created, notes };
+    return errorText ? stop(errorText) : { rootKey, created, notes };
   }
 
   const others = [];
   for (const item of DEMO_ITEMS) {
     const made = await createItem(item.title);
-    if (made.errorText) return fail(made.errorText);
+    if (made.errorText) return stop(made.errorText);
     others.push({ ...item, key: made.key });
   }
 
@@ -241,25 +249,25 @@ export const createDemoData = async ({ context, payload, request }) => {
     const type = item.link === 'relates' ? relates.type : blocks.type;
     const body = item.link === 'blocksRoot' ? linkBody(type, item.key, rootKey) : linkBody(type, rootKey, item.key);
     const response = await call(request, '/rest/api/3/issueLink', 'POST', body);
-    if (!ok(response)) return fail(failureText(`Linking ${rootKey} and ${item.key}`, response));
+    if (!ok(response)) return stop(failureText(`Linking ${rootKey} and ${item.key}`, response));
   }
 
   const remote = await call(request, `/rest/api/3/issue/${encodeURIComponent(rootKey)}/remotelink`, 'POST', {
     object: { url: DEMO_PAGE_URL, title: 'Blast Radius demo page' },
   });
-  if (!ok(remote)) return fail(failureText(`Adding a remote link to ${rootKey}`, remote));
+  if (!ok(remote)) return stop(failureText(`Adding a remote link to ${rootKey}`, remote));
 
   for (const item of others.filter((i) => i.done)) {
     const path = `/rest/api/3/issue/${encodeURIComponent(item.key)}/transitions`;
     const list = await call(request, path);
-    if (!ok(list)) return fail(failureText(`Reading transitions of ${item.key}`, list));
+    if (!ok(list)) return stop(failureText(`Reading transitions of ${item.key}`, list));
     const transition = pickDoneTransition((list.json && list.json.transitions) || []);
     if (!transition) {
       notes.push(`No transition to a Done status from ${item.key}; it was left open.`);
       continue;
     }
     const moved = await call(request, path, 'POST', { transition: { id: transition.id } });
-    if (!ok(moved)) return fail(failureText(`Moving ${item.key} to Done`, moved));
+    if (!ok(moved)) return stop(failureText(`Moving ${item.key} to Done`, moved));
   }
 
   return { rootKey, created, notes };

@@ -75,8 +75,8 @@ export const sourceCaption = (sourceId, entry) =>
 // The graph counted linked items but returned each of them as null.
 const nullNodesText = (sourceId, n) =>
   n === 1
-    ? `Jira knows 1 ${SINGULAR[sourceId]} is linked but did not return it.`
-    : `Jira knows ${n} ${PLURAL[sourceId]} are linked but did not return them.`;
+    ? `Jira knows 1 ${SINGULAR[sourceId]} is linked but did not return it`
+    : `Jira knows ${n} ${PLURAL[sourceId]} are linked but did not return them`;
 
 /**
  * The fixed next step for a source, or null when the source was Seen.
@@ -99,8 +99,8 @@ export const nextStep = (sourceId, entry, ctx = {}) => {
       if (isGraph(sourceId) && entry.reason === 'error' && Number.isInteger(entry.nullNodes) && entry.nullNodes > 0) {
         return { text: nullNodesText(sourceId, entry.nullNodes), action: 'retry' };
       }
-      if (isGraph(sourceId)) return { text: 'Retry in 30 seconds.', action: 'retry' };
-      return { text: 'Retry.', action: 'retry' };
+      if (isGraph(sourceId)) return { text: 'Retry in 30 seconds', action: 'retry' };
+      return { text: 'Retry', action: 'retry' };
     case 'noCanary':
       return { text: `Ask a Jira admin to pick a canary item that has a ${SINGULAR[sourceId]} in Coverage Doctor` };
     case 'canaryNotBrowsable':
@@ -114,7 +114,7 @@ export const nextStep = (sourceId, entry, ctx = {}) => {
         text: `Your account cannot see ${name.toLowerCase()} for the canary. Ask an org admin to grant the ${ctx.scope} scope or connect the tool`,
       };
     case 'canaryError':
-      return { text: 'Retry in 30 seconds.', action: 'retry' };
+      return { text: 'Retry in 30 seconds', action: 'retry' };
     case 'limitElsewhere':
       return {
         text: 'Another source was rate limited, so this empty answer is not trusted. Retry in 30 seconds',
@@ -135,6 +135,13 @@ export const mappedByOther = (collectedAt) =>
   `Mapped at ${formatTime(collectedAt)} by another person. Refresh as me`;
 
 export const expired = (collectedAt) => `Mapped at ${formatTime(collectedAt)}. Refresh`;
+
+// The same two facts for a page that has no Refresh button of its own: it names where to press one.
+export const expiredElsewhere = (collectedAt) =>
+  `Mapped at ${formatTime(collectedAt)}. Too old to show. Open the item and press Refresh.`;
+
+export const mappedByOtherElsewhere = (collectedAt) =>
+  `Mapped at ${formatTime(collectedAt)} by another person. Open the item and press Map impact.`;
 
 // Whole-run failures. Only the app's own reason codes have a sentence of their own; any other
 // text (thrown errors, unknown reasons) gets the fallback and is never shown.
