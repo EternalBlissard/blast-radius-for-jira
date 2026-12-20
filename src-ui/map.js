@@ -189,3 +189,26 @@ export const mapMessage = (view) => {
 
 /** True when a container box has room to draw in; a collapsed panel reports zero in either side. */
 export const hasRoom = (box) => !!box && box.width > 0 && box.height > 0;
+
+/** Shortest gap between two automatic re-reads (on focus or visibility), in milliseconds. */
+export const REREAD_GAP_MS = 2000;
+
+/**
+ * What a view would put on screen, as one string: two views with the same stamp draw the same.
+ * Only states and times go in, never names or keys.
+ */
+export const viewStamp = (view) => {
+  if (!view || typeof view !== 'object') return 'none:';
+  const at = view.state === 'snapshot' ? view.snapshot && view.snapshot.collectedAt : view.collectedAt;
+  return `${view.state || ''}:${at || ''}:${view.reason || ''}`;
+};
+
+/**
+ * Whether an automatic re-read should start now: never while one is running, never sooner than
+ * REREAD_GAP_MS after the last one started, and only when the panel can be seen.
+ */
+export const needsReread = ({ busy, visible = true, lastReadAt, now }) => {
+  if (busy || !visible) return false;
+  if (typeof lastReadAt !== 'number' || typeof now !== 'number') return true;
+  return now - lastReadAt >= REREAD_GAP_MS;
+};
