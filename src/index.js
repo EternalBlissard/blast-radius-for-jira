@@ -1,2 +1,2 @@
 export { handler } from './resolvers';
-export { agentAction, mcpProbe } from './agent/forge.js';
+export { agentAction } from './agent/forge.js';
