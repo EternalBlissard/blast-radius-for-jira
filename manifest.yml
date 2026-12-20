@@ -73,11 +73,29 @@ modules:
           type: string
           required: false
           description: Key of the Jira work item, for example ABC-123. Leave empty to use the open work item.
+    - key: blast-radius-mcp-probe
+      name: Blast Radius identity probe
+      function: mcp-probe
+      actionVerb: GET
+      description: Development probe. Reports which identity fields an MCP tool call carries, without their values.
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: Any text; only its length is reported.
+  rovo:mcp:
+    - key: blast-radius-mcp
+      name: Blast Radius
+      tools:
+        - blast-radius-mcp-probe
   function:
     - key: resolver
       handler: index.handler
     - key: agent-action
       handler: index.agentAction
+    - key: mcp-probe
+      handler: index.mcpProbe
 resources:
   - key: main
     path: src/frontend/admin.jsx
