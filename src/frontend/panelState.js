@@ -95,9 +95,10 @@ const groupItems = (items, collectedAt) =>
     return { label, rows, collapsed: rows.length > GROUP_LIMIT };
   }).filter((group) => group.rows.length > 0);
 
+// The scope to name in a next step: the source's own one, not the work item scope every graph source shares.
 const sourceCtx = (ctx, sourceId) => ({
   ...ctx,
-  scope: ctx.scopes ? ctx.scopes[sourceId] : ctx.scope,
+  scope: SOURCES.find(({ id }) => id === sourceId).scopes.find((scope) => scope !== 'read:graph:issue:jira'),
 });
 
 const snapshotBody = (view, verdictCounts, jiraOnly) => {

@@ -315,3 +315,13 @@ test('rows of a group are sorted by project and key number, rows without a key l
   const rows = panelState(snapshotView(items), opts).groups[0].rows;
   assert.deepEqual(rows.map((row) => row.id), ['d', 'c', 'f', 'a', 'b', 'e']);
 });
+
+test('a blind canary names the scope of its own source without any scope in the view (invented view)', () => {
+  const blind = { state: STATE.NOT_CHECKED, reason: 'canaryBlind' };
+  const result = panelState(snapshotView([], { ...allSeen, S3: blind, S4: blind, S5: blind }), opts);
+  assert.deepEqual(result.blindSpots.map(({ step }) => /grant the (\S+) scope/.exec(step.text)[1]), [
+    'read:graph:pull-request:external',
+    'read:graph:deployment:external',
+    'read:graph:goal:atlassian',
+  ]);
+});
