@@ -1,5 +1,5 @@
 import { GRAPH_SOURCES } from '../core/sources.js';
-import { expired, mappedByOther, nextStep, sourceLabel } from '../core/text.js';
+import { expiredElsewhere, mappedByOtherElsewhere, nextStep, sourceLabel } from '../core/text.js';
 import { canBrowseIssue, readRoot } from '../jira/read.js';
 import { readSettings, writeSettings } from '../store/settings.js';
 import { readFor } from '../store/snapshots.js';
@@ -29,8 +29,8 @@ const sourceScope = (source) => source.scopes.find((scope) => scope !== 'read:gr
 
 const resultOf = async ({ kv, source, canary, accountId, now }) => {
   const found = await readFor(kv, { issueId: canary.issueId, accountId, now });
-  if (found.kind === 'expired') return { text: expired(found.collectedAt) };
-  if (found.kind === 'summary') return { text: mappedByOther(found.collectedAt) };
+  if (found.kind === 'expired') return { text: expiredElsewhere(found.collectedAt) };
+  if (found.kind === 'summary') return { text: mappedByOtherElsewhere(found.collectedAt) };
   if (found.kind !== 'snapshot') return { text: NOT_MAPPED_TEXT };
   const entry = found.snapshot.coverage && found.snapshot.coverage[source.id];
   if (!entry) return { text: NOT_MAPPED_TEXT };

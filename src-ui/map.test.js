@@ -1,7 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { toElements } from './layout.js';
-import { MAP_STYLE, NOT_MAPPED, hasRoom, mapElements, mapMessage, nodeAction } from './map.js';
+import {
+  MAP_STYLE,
+  NOT_MAPPED,
+  REREAD_GAP_MS,
+  hasRoom,
+  mapCaption,
+  mapElements,
+  mapMessage,
+  needsReread,
+  nodeAction,
+  viewStamp,
+} from './map.js';
 
 const snapshot = (items) => ({
   version: 1,
@@ -148,3 +159,41 @@ test('hasRoom is true only when both sides are above zero', () => {
   assert.equal(hasRoom({ width: 300, height: 0 }), false);
   assert.equal(hasRoom(null), false);
 });
+
+test('viewStamp: same snapshot time gives the same stamp, a newer map a different one (invented views)', () => {
+  const old = { state: 'snapshot', snapshot: snapshot([]) };
+  const again = { state: 'snapshot', snapshot: snapshot([workItem(1, 'Affected')]) };
+  const newer = { state: 'snapshot', snapshot: { ...snapshot([]), collectedAt: '2026-12-17T10:00:00.000Z' } };
+  assert.equal(viewStamp(old), viewStamp(again));
+  assert.notEqual(viewStamp(old), viewStamp(newer));
+});
+
+test('viewStamp: an expired sentence and the fresh map differ; names and keys stay out (invented views)', () => {
+  const expiredView = { state: 'expired', collectedAt: '2026-12-09T17:40:00.000Z' };
+  const fresh = { state: 'snapshot', snapshot: { ...snapshot([workItem(1, 'Affected')]), collectedAt: '2026-12-17T10:00:00.000Z' } };
+  assert.notEqual(viewStamp(expiredView), viewStamp(fresh));
+  assert.doesNotMatch(viewStamp(fresh), /PAY|ACCOUNT_ID|Invented/u);
+  assert.notEqual(viewStamp({ state: 'failed', reason: 'a' }), viewStamp({ state: 'failed', reason: 'b' }));
+  assert.equal(viewStamp(undefined), viewStamp(null));
+  assert.notEqual(viewStamp({ state: 'none' }), viewStamp({ state: 'summary', collectedAt: '2026-12-09T17:40:00.000Z' }));
+});
+
+test('needsReread: not while a read runs, not when hidden, not too soon', () => {
+  assert.equal(needsReread({ busy: true, lastReadAt: 0, now: 10 * REREAD_GAP_MS }), false);
+  assert.equal(needsReread({ busy: false, visible: false, lastReadAt: 0, now: 10 * REREAD_GAP_MS }), false);
+  assert.equal(needsReread({ busy: false, lastReadAt: 1000, now: 1000 + REREAD_GAP_MS - 1 }), false);
+  assert.equal(needsReread({ busy: false, lastReadAt: 1000, now: 1000 + REREAD_GAP_MS }), true);
+  assert.equal(needsReread({ busy: false, now: 5 }), true);
+});
+
+test('map caption names each source not seen, and none when all were seen (invented snapshots)', () => {
+  const seen = { state: 'Seen', reason: 'answered' };
+  const all = { S1: seen, S2: seen, S3: seen, S4: seen, S5: seen };
+  assert.equal(mapCaption({ coverage: all }), null);
+  const caption = mapCaption({
+    coverage: { ...all, S3: { state: 'Not checked', reason: 'error', nullNodes: 1 }, S5: { state: 'Unknown', reason: 'noCanary' } },
+  });
+  assert.equal(caption, '2 sources not seen: Pull requests (Not checked), Goals (Unknown). The map shows only what was seen.');
+  assert.match(mapCaption({ coverage: { S1: seen } }), /^4 sources not seen/);
+});
+

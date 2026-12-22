@@ -13,6 +13,7 @@ import ForgeReconciler, {
   Stack,
   Text,
   useProductContext,
+  xcss,
 } from '@forge/react';
 import { invoke, requestTeamworkGraph } from '@forge/bridge';
 import { panelState, GROUP_LIMIT } from './panelState.js';
@@ -81,27 +82,37 @@ const ActionButton = ({ action, onAction, appearance = 'primary' }) =>
     </Button>
   ) : null;
 
+// Wide enough for the names of the graph sources, the only ones whose label can run long.
+const TAG_COLUMN = xcss({ minWidth: 'size.600' });
+
 const Meter = ({ meter }) => (
   <Stack space="space.050">
     {meter.map((row) => (
-      <Inline key={row.source} space="space.100" alignBlock="baseline" shouldWrap>
-        {/* Lozenges cut long text at 200px by default; a source name must be read in full. */}
-        <Lozenge appearance={STATE_APPEARANCE[row.state] || 'default'} maxWidth="100%">
-          {row.name}
-        </Lozenge>
-        <Text>{row.label}</Text>
-        {row.caption ? (
-          <Text size="small" color="color.text.subtlest">
-            {row.caption}
-          </Text>
-        ) : null}
+      <Inline key={row.source} space="space.100" alignBlock="start">
+        {/* Lozenges cut long text at 200px by default; a source name must be read in full. The
+            minimum width stops a long label beside it from squeezing the tag into "Pull reque…". */}
+        <Box xcss={TAG_COLUMN}>
+          <Lozenge appearance={STATE_APPEARANCE[row.state] || 'default'} maxWidth="100%">
+            {row.name}
+          </Lozenge>
+        </Box>
+        {/* Label and caption share one column, so a long label wraps beside the tag, not under it. */}
+        <Stack space="space.0">
+          <Text>{row.label}</Text>
+          {row.caption ? (
+            <Text size="small" color="color.text.subtlest">
+              {row.caption}
+            </Text>
+          ) : null}
+        </Stack>
       </Inline>
     ))}
   </Stack>
 );
 
 const ItemRow = ({ row }) => {
-  const name = row.key || row.title || row.id;
+  // `row.name` is the kind noun from toRow; a graph id is never shown.
+  const name = row.key || row.title || row.name;
   const environment = row.environment && typeof row.environment.type === 'string' ? row.environment.type : null;
   return (
     <Inline space="space.100" alignBlock="center" shouldWrap>

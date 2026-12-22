@@ -184,12 +184,16 @@ test('getSettings shows no details from a stale or another person map (invented 
   await saveSnapshot(kv, snapshotOf('OTHER_ACCOUNT_ID', '2026-12-10T11:00:00.000Z', { state: STATE.SEEN, reason: 'items' }));
   let s3 = (await getSettings({ context: ADMIN, request: fakeJira([PAY3]).request, kv, now: NOW })).sources[0];
   assert.equal(s3.result.state, undefined);
-  assert.match(s3.result.text, /by another person/);
+  assert.equal(s3.result.text, 'Mapped at 2026-12-10 11:00 UTC by another person. Open the item and press Map impact.');
+  assert.equal(s3.result.step, undefined);
+  assert.equal(s3.result.key, undefined);
 
   kv.data.set(snapshotKey('10003', 'ACCOUNT_ID'), snapshotOf('ACCOUNT_ID', '2026-12-08T11:00:00.000Z', { state: STATE.SEEN, reason: 'items' }));
   s3 = (await getSettings({ context: ADMIN, request: fakeJira([PAY3]).request, kv, now: NOW })).sources[0];
   assert.equal(s3.result.state, undefined);
-  assert.match(s3.result.text, /^Mapped at .*\. Refresh$/);
+  assert.equal(s3.result.text, 'Mapped at 2026-12-08 11:00 UTC. Too old to show. Open the item and press Refresh.');
+  assert.equal(s3.result.step, undefined);
+  assert.equal(s3.result.key, undefined);
 });
 
 test('defineAdminResolvers passes only the settings fields of the payload (invented data)', async () => {

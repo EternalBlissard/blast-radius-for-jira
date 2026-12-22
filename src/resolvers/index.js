@@ -7,6 +7,7 @@ import { mapImpact } from '../service/mapImpact.js';
 import { readSettings } from '../store/settings.js';
 import { defineAdminResolvers } from './admin.js';
 import { createDemoData } from './demo.js';
+import { defineReleaseResolvers } from './release.js';
 
 const resolver = new Resolver();
 
@@ -78,6 +79,10 @@ resolver.define('mapImpact', async ({ context, payload }) =>
 
 // Coverage Doctor: getSettings and saveSettings. Both refuse any module but the admin page.
 defineAdminResolvers(resolver, { request: jiraAsUser, kv: kvs });
+
+// Release view: releaseVersions, releaseView, releasePrepare and releaseMapImpact. All refuse any
+// module but the project page.
+defineReleaseResolvers(resolver, { request: jiraAsUser, kv: kvs, readSettings: storedSettings });
 
 // Jira REST as the calling user with a method and a JSON body, for the demo data writes.
 // Needs scope write:jira-work, which the manifest does not declare yet (task 1.12).
