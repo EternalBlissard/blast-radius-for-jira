@@ -4,24 +4,23 @@
 
 Blast Radius is a Forge app for Jira. A panel on a work item maps what is linked to it from five sources: issue links, remote links, pull requests, deployments and goals. It also says which of those sources it could not see, instead of showing an empty list that looks like "nothing there".
 
-SCREENSHOT: (owner adds)
-
 ## Install
 
-INSTALL LINK: (owner adds)
+[Install Blast Radius on your Jira site](https://developer.atlassian.com/console/install/9b0c455b-4abc-41ff-bec9-67e1ff641db0?signature=AYABeJyGWpWOiCt4f6wqPMrttkMAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBzyRZMDXjBWtrjavEJd8w%2FAAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDBBBaIpm9r4I0aTEBQIBEIA7R5I2OKCzS6Z4YGhsjwRPgBNvLSmHidW0DMfYQFNbwqQmtYtfgC6bjBOAGL4ctzC5NU9X2ax%2FmX5zhMoAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgH27JBoi863WBGDrL1467fWAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMxnMiFDcqY%2BAxEolfAgEQgDvlC%2BNCbhu%2BZF86X8D9H2LwTSC9CnLtReQ6nEle8RYEchND6Th6%2BgFcPLpAIaMu7I0nmEvIuBLVfff8tAAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAel0eMV7tViWnULfMVwjsvkAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAyeR65Dgn3g%2FA%2FbzO0CARCAO%2Bx8Zpfaw4NAMav7vCPRUPzubx%2B64b%2F3wF8qhzD4fVfSfJN3CDPLz%2BVDoH6ZWs%2FvcGhovhwT0gqfFLnAAgAAAAAMAAAQAAAAAAAAAAAAAAAAALX6o0q%2FZnIagKoiUdniUxz%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADIdLOwENFSojMAX7l3L%2Fg9i4vFphKviaANaABgpZNOyN%2BFxERnuhKIANhEWbaIvUCkEzHfgVvOJ8x%2BS7FHY40pKj5k%3D&product=jira)
 
 The app asks for these scopes (from `manifest.yml`; the same table is in `src/core/sources.js`):
 
 | Scope | Why |
 |---|---|
 | `read:jira-work` | Read issue links, remote links and work item details as the person mapping. |
+| `write:jira-work` | Create the demo work items and links from Coverage Doctor (admin page only). Mapping never writes to Jira. |
 | `storage:app` | Store each person's map and the Coverage Doctor settings. |
 | `read:graph:issue:jira` | Ask the Teamwork Graph for the items linked to a work item. |
 | `read:graph:pull-request:external` | Read linked pull requests from the graph. |
 | `read:graph:deployment:external` | Read linked deployments from the graph. |
 | `read:graph:goal:atlassian` | Read linked goals from the graph. |
 
-WHO CAN INSTALL: (owner adds)
+Who can install: a site admin of a Jira Cloud site. The link asks you to pick the site and allow the scopes listed above; other users then see the panels on work items they can open.
 
 ## First run
 
