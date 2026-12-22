@@ -1,5 +1,7 @@
 import { GROUP_THRESHOLD, SIDE, sideOf, toElements } from './layout.js';
-import { REFUSED_MESSAGE, expired, failureMessage, isKnownFailure, mappedByOther } from '../src/core/text.js';
+import { REFUSED_MESSAGE, expired, failureMessage, isKnownFailure, mappedByOther, sourceLabel } from '../src/core/text.js';
+import { SOURCES } from '../src/core/sources.js';
+import { STATE } from '../src/core/classify.js';
 
 // What the map draws, without Cytoscape or the bridge: the entry file wires both.
 // Every colour and size lives in MAP_STYLE, which is handed to Cytoscape as its stylesheet.
@@ -185,6 +187,21 @@ export const mapMessage = (view) => {
     default:
       return failureMessage().text;
   }
+};
+
+/**
+ * The line shown above a drawn map when a source was not seen, or null when every source was seen.
+ * A map without it would read as "nothing else is touched".
+ */
+export const mapCaption = (snapshot) => {
+  const coverage = (snapshot && snapshot.coverage) || {};
+  const notSeen = SOURCES.filter(({ id }) => !coverage[id] || coverage[id].state !== STATE.SEEN);
+  if (notSeen.length === 0) return null;
+  const count = `${notSeen.length} ${notSeen.length === 1 ? 'source' : 'sources'} not seen`;
+  const names = notSeen
+    .map(({ id, name }) => `${name} (${sourceLabel(id, coverage[id] || { state: STATE.NOT_CHECKED })})`)
+    .join(', ');
+  return `${count}: ${names}. The map shows only what was seen.`;
 };
 
 /** True when a container box has room to draw in; a collapsed panel reports zero in either side. */

@@ -6,6 +6,7 @@ import {
   NOT_MAPPED,
   REREAD_GAP_MS,
   hasRoom,
+  mapCaption,
   mapElements,
   mapMessage,
   needsReread,
@@ -184,3 +185,15 @@ test('needsReread: not while a read runs, not when hidden, not too soon', () => 
   assert.equal(needsReread({ busy: false, lastReadAt: 1000, now: 1000 + REREAD_GAP_MS }), true);
   assert.equal(needsReread({ busy: false, now: 5 }), true);
 });
+
+test('map caption names each source not seen, and none when all were seen (invented snapshots)', () => {
+  const seen = { state: 'Seen', reason: 'answered' };
+  const all = { S1: seen, S2: seen, S3: seen, S4: seen, S5: seen };
+  assert.equal(mapCaption({ coverage: all }), null);
+  const caption = mapCaption({
+    coverage: { ...all, S3: { state: 'Not checked', reason: 'error', nullNodes: 1 }, S5: { state: 'Unknown', reason: 'noCanary' } },
+  });
+  assert.equal(caption, '2 sources not seen: Pull requests (Not checked), Goals (Unknown). The map shows only what was seen.');
+  assert.match(mapCaption({ coverage: { S1: seen } }), /^4 sources not seen/);
+});
+

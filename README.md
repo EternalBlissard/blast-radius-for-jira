@@ -89,7 +89,8 @@ TODO: release view is not built yet (task 3.2b). Describe it here when it exists
 - Jira can leave out a link to a work item you cannot open. The panel says so under a Seen issue-links source: "Links to items you cannot open are not shown by Jira."
 - A run reads at most 25 issue links, and at most 4 pages of 25 items per graph source. Past these caps the source is marked Not checked.
 - Rate-limit handling has been tested with invented responses only; no limited response from the real graph has been observed.
-- Deployment handling (source S4) was tested with invented data only; on the test site the graph listed one deployment but did not return its record.
+- Pull requests and deployments: since 9 December the test site's graph has listed a linked pull request and a linked deployment but not returned their records, also for a pull request created on 21 December, while Jira's own Development section showed them. The panel then marks the source Not checked: "Jira knows 1 pull request is linked but did not return it." Pull request records were read live once, on 4 December; deployment handling (source S4) was tested with invented data only.
+- Goals (source S5) was never seen live: no goal was linked on the test site. Goal handling was tested with invented data only.
 
 ## How it was built
 

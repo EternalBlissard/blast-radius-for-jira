@@ -1,6 +1,6 @@
 import cytoscape from 'cytoscape';
 import { invoke, router } from '@forge/bridge';
-import { MAP_STYLE, hasRoom, mapElements, mapMessage, needsReread, nodeAction, viewStamp } from './map.js';
+import { MAP_STYLE, hasRoom, mapCaption, mapElements, mapMessage, needsReread, nodeAction, viewStamp } from './map.js';
 
 // Entry of the map panel: reads the same view as the list panel and draws it with Cytoscape.
 // The view is read again on the panel's own Refresh button and when the panel is shown or focused.
@@ -109,7 +109,7 @@ const main = async ({ force = true } = {}) => {
   const stamp = viewStamp(view);
   const message = mapMessage(view);
   if (!force && stamp === shown && (message || graph || observer)) {
-    say(message);
+    say(message || mapCaption(view.snapshot));
     return;
   }
   shown = stamp;
@@ -120,7 +120,7 @@ const main = async ({ force = true } = {}) => {
     return;
   }
   container.hidden = false;
-  say('');
+  say(mapCaption(view.snapshot));
   draw(view.snapshot);
 };
 
