@@ -64,15 +64,11 @@ The graph can also list a linked pull request or deployment and return its recor
 
 ## Rovo
 
-TODO: Rovo agent is not built yet (task 1.11). Describe it here when it exists.
-
-## MCP tool
-
-TODO: MCP tool is not built yet (task 3.4). Describe it here when it exists.
+In Rovo chat, pick the agent **Blast Radius** by name, then ask, for example, "What breaks if this ships?" or "Which sources could not be seen?". It answers from the impact map you made for the work item, and from nothing else: it reads your own stored map through a read-only action and never calls the graph itself. Sources that were not seen are named with their next step. If you have no fresh map of your own, it says so instead of guessing. It cannot change anything in Jira.
 
 ## Release view
 
-TODO: release view is not built yet (task 3.2b). Describe it here when it exists.
+A project page, **Release view**, opened from the project's apps in the sidebar. Pick a version: its work items are sorted into Mapped by you, Stale, Mapped by someone else and Not mapped, with the counts of your own fresh maps on top. With **Map missing items as me**, items not mapped yet are mapped from the page, as you, one after another within the graph budget; the page shows how far it got and where it stopped.
 
 ## Privacy rules
 
